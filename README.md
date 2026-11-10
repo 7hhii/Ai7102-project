@@ -5,9 +5,9 @@ The research question is whether **self-attention across convolution kernel
 widths** improves forecasts enough to justify its extra parameters, compared
 with fixed averaging and input-dependent gating.
 
-**Status:** runnable implementation and offline demo. Full ETTh1 experiments,
-analysis, and the final course report remain to be completed. Synthetic demo
-scores must not be presented as ETTh1 results.
+**Status:** implementation, offline demo, validation studies, and the frozen
+24-hour ETTh1 test comparison are complete. The final course report and
+submission/access steps remain. Synthetic demo scores are not ETTh1 results.
 
 The supplied `examples/` contains an executed demo, small pretrained **synthetic**
 checkpoints, and evidence of an ETTh1 smoke run. The demo, scientific
@@ -18,7 +18,7 @@ checks, and checkpoint re-evaluation have been verified on Windows CPU.
 The completed [validation screening](artifacts/kernel-search/README.md)
 contains nine ETTh1 runs, all checkpoints, detailed MSE/MAE, and reproduction
 commands. Persistence outperformed every trained variant in this initial
-single-seed pass. Final test experiments and the course report remain pending.
+single-seed pass. See the completed frozen test comparison below.
 
 The completed [three-seed head ablation](artifacts/head-ablation/README.md)
 compares direct forecasts with forecasts of changes from the last observed
@@ -37,6 +37,18 @@ The shared final configuration is now fixed in `configs/final-frozen.json`:
 residual prediction with the mean-plus-latest head, kernels 3/7/25, and the
 original 30-epoch/patience-5 reporting budget with seeds 11/22/33. The test
 benchmark runner records the protocol before any test prediction.
+
+## Completed frozen test comparison
+
+The [full test report](artifacts/final-test/README.md) supplies all nine
+reporting-seed checkpoints, both baselines, histories, predictions, paired
+comparisons, data/scaler/source provenance, and exact reproduction checks.
+Persistence performed best: test MSE 2.8894, compared with
+3.4169 for linear Ridge and 3.8445 +/- 0.4463
+for attention. Attention had the lowest neural mean error but did not beat
+the simpler persistence baseline. Validation improvements did not transfer
+to this test period. The report documents prior smoke-test exposure and
+post-evaluation distribution/bias analysis without further tuning.
 
 ## What the model does
 
@@ -82,6 +94,7 @@ head. The recent-feature head adds `channels * horizon` weights (384 here).
 ├── diagnostics.py            # Recent-feature head, verified reused controls, linear baseline
 ├── linear_baseline.py        # Fit or evaluate saved linear Ridge forecasts
 ├── final_benchmark.py        # Frozen test comparison and exact checkpoint rechecks
+├── describe_results.py       # Post-evaluation split distributions and prediction bias
 ├── evaluate.py               # Re-evaluate a saved checkpoint without training
 ├── configs/                  # Main, kernel-search, and controlled head-ablation settings
 ├── data/README.md            # Local data location; raw data is ignored by Git
@@ -151,6 +164,9 @@ python demo.py --output runs/my-demo
 
 Explicit output directories must not already exist. This prevents accidental
 mixing or overwriting of experiments. Demo results are pipeline checks only.
+The default uses the final residual mean-plus-latest architecture on a smaller
+synthetic problem. Use `python demo.py --original` to reproduce the initial
+starter architecture; both sets of examples are archived under `examples/`.
 
 ## Dataset access
 
@@ -285,7 +301,8 @@ python final_benchmark.py --output runs/final-test
 The default runs three seeds (11, 22, 33) for each fusion variant: nine training
 runs with the same settings and epoch budget. Training is at most 30 epochs per
 run, with patience 5. Set `--device cuda` to use a compatible GPU; CPU is the
-default. Runtime depends on hardware; the full study has not been benchmarked.
+default. Completed run timings are recorded in the supplied result files;
+runtime depends on hardware and early stopping.
 
 The runner checks the architecture against the lowest mean validation MSE
 across all three methods and tuning seeds. It records data/config/linear-model
@@ -340,7 +357,7 @@ comparison. Parameter counts differ by fusion module and are reported explicitly
 Evaluate a checkpoint without training:
 
 ```powershell
-python evaluate.py --checkpoint runs/main/attention_seed11/checkpoint.pt --data data/ETTh1.csv --output runs/main/rechecked.json
+python evaluate.py --checkpoint artifacts/final-test/neural/attention_seed11/checkpoint.pt --data data/ETTh1.csv --split test
 ```
 
 For a demo checkpoint, use its generated `synthetic.csv` as `--data`. Evaluation
@@ -352,8 +369,10 @@ Keep the checkpoint, configuration, dataset digest, and environment for **each r
 cited in the report**, including baselines. To include report artifacts in Git,
 copy them from ignored `runs/` into a tracked `artifacts/` directory and update
 this README with their actual evaluation commands. For large files, use Git LFS
-or a private checkpoint download location accessible to graders. No full-study
-pretrained checkpoint or final result is claimed in this starter.
+or a private checkpoint download location accessible to graders. The completed
+frozen comparison already supplies all nine trained checkpoints under
+`artifacts/final-test/neural/` and linear coefficients under
+`artifacts/temporal-diagnostics/linear/`; graders can evaluate without training.
 
 Python, NumPy, PyTorch, CUDA, and data-loader randomness are seeded. Deterministic
 algorithms are required and the loader has zero worker processes. CPU threads

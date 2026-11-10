@@ -1,0 +1,54 @@
+{
+  "status": "Frozen before this benchmark's test evaluation",
+  "config": {
+    "lookback": 96,
+    "horizon": 24,
+    "kernels": [
+      3,
+      7,
+      25
+    ],
+    "channels": 16,
+    "batch_size": 64,
+    "epochs": 30,
+    "patience": 5,
+    "learning_rate": 0.001,
+    "weight_decay": 0.0001,
+    "split": "ett",
+    "seeds": [
+      11,
+      22,
+      33
+    ],
+    "fusions": [
+      "average",
+      "gating",
+      "attention"
+    ],
+    "forecast_mode": "residual",
+    "zero_init_head": true,
+    "select_initial_checkpoint": true,
+    "temporal_pooling": "mean_last"
+  },
+  "config_sha256": "defed59483e052cea83beff5bac0f7f8ce87c3a6e68aa41cf7b11506b9aea176",
+  "architecture_selection": "Lowest mean validation MSE across methods and tuning seeds",
+  "chosen_pooling": "mean_last",
+  "validation_summary_sha256": "8f1f45427a9286058449039c30dd8fbe046bc6933da4ca921e92c7231160fdc3",
+  "linear_alpha": 1000.0,
+  "linear_coefficients_sha256": "a8973d1b2f07d09a8c26291b5a9cd71c583a450b188855006630ed00b2387c87",
+  "linear_alpha_search_sha256": "bce333d80984a5374d1d33bb555a3258af3e03b3ac2a098a70d250bebb8bb865",
+  "dataset_sha256": "f18de3ad269cef59bb07b5438d79bb3042d3be49bdeecf01c1cd6d29695ee066",
+  "code_revision": "7563eb7c8591543d0b1e26d4c320e814bfeb1adc",
+  "reporting_seeds": [
+    11,
+    22,
+    33
+  ],
+  "tuning_seeds": [
+    101,
+    202,
+    303
+  ],
+  "prior_test_exposure": "Initial two-epoch starter smoke run printed test metrics",
+  "test_used_for_further_tuning": false
+}

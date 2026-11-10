@@ -57,6 +57,13 @@ comparison. It retains the original main budget (30 epochs, patience 5) and
 uses separate seeds 11/22/33. `final_benchmark.py` records the protocol before
 test predictions and evaluates the selected linear coefficients without refitting.
 
+The frozen test benchmark is now complete, with exact rechecks of all nine
+reporting-seed checkpoints and the linear test score. Persistence performed best.
+The full table, paired differences, post-evaluation distribution/bias analysis,
+and reproduction commands are in `artifacts/final-test/README.md`. No further
+tuning used the final test outcomes. The next deliverable is the course report;
+any future algorithm changes need validation and a fresh evaluation plan.
+
 The earlier two-epoch smoke run already printed test metrics. Record that as
 prior test exposure in the final report. The current search selects settings
 using validation only; do not describe the test set as never previously seen.

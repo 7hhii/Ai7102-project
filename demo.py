@@ -24,6 +24,8 @@ def synthetic_frame(n=480, seed=7):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, help="New output directory; default creates a unique runs/demo-* directory")
+    parser.add_argument("--original", action="store_true",
+                        help="Reproduce the original direct mean-head starter demo")
     args = parser.parse_args()
     # Run-relative paths let the demo work without editing it, even on repeat runs.
     Path("runs").mkdir(exist_ok=True)
@@ -35,6 +37,9 @@ def main():
                   "batch_size": 32, "epochs": 3, "patience": 3, "learning_rate": .003,
                   "weight_decay": .0001, "split": "ratio", "seeds": [7],
                   "fusions": ["average", "gating", "attention"]}
+        if not args.original:
+            config.update(forecast_mode="residual", zero_init_head=True,
+                          select_initial_checkpoint=True, temporal_pooling="mean_last")
         print("SYNTHETIC SMOKE TEST: these scores are not ETTh1 research results.", flush=True)
         run_experiment(csv, config, output, label="Synthetic offline demo")
         # Keep the exact input so checkpoints remain independently evaluable.

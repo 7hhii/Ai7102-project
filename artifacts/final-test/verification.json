@@ -1,0 +1,62 @@
+{
+  "neural_checks": [
+    {
+      "fusion": "average",
+      "seed": 11,
+      "checkpoint_exact": true,
+      "prediction_array_exact": true
+    },
+    {
+      "fusion": "average",
+      "seed": 22,
+      "checkpoint_exact": true,
+      "prediction_array_exact": true
+    },
+    {
+      "fusion": "average",
+      "seed": 33,
+      "checkpoint_exact": true,
+      "prediction_array_exact": true
+    },
+    {
+      "fusion": "gating",
+      "seed": 11,
+      "checkpoint_exact": true,
+      "prediction_array_exact": true
+    },
+    {
+      "fusion": "gating",
+      "seed": 22,
+      "checkpoint_exact": true,
+      "prediction_array_exact": true
+    },
+    {
+      "fusion": "gating",
+      "seed": 33,
+      "checkpoint_exact": true,
+      "prediction_array_exact": true
+    },
+    {
+      "fusion": "attention",
+      "seed": 11,
+      "checkpoint_exact": true,
+      "prediction_array_exact": true
+    },
+    {
+      "fusion": "attention",
+      "seed": 22,
+      "checkpoint_exact": true,
+      "prediction_array_exact": true
+    },
+    {
+      "fusion": "attention",
+      "seed": 33,
+      "checkpoint_exact": true,
+      "prediction_array_exact": true
+    }
+  ],
+  "linear_test_recheck_exact": true,
+  "frozen_inputs_unchanged": true,
+  "evaluation_split": "test",
+  "post_test_tuning": false
+}
