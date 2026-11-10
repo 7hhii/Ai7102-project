@@ -1,0 +1,9 @@
+{
+  "description": "Validation-only recent-feature head diagnostic with a linear baseline",
+  "neural_base": "configs/head-ablation-base.json",
+  "overrides": {"forecast_mode": "residual", "temporal_pooling": "mean_last"},
+  "screening_budget": {"epochs": 15, "patience": 4, "seeds": [101, 202, 303]},
+  "control_directory": "artifacts/head-ablation/residual",
+  "control_source_commit": "0c3c612017742fd074900eb1c77ea7aa82e24d40",
+  "linear_alphas": [0.1, 1.0, 10.0, 100.0, 1000.0]
+}

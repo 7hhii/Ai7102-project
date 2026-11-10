@@ -26,6 +26,18 @@ temperature. It archives 18 verified checkpoints and paired validation results.
 All 9/9 residual runs retained persistence; no learned gain
 was retained in this study.
 
+The completed [recent-feature diagnostic](artifacts/temporal-diagnostics/README.md)
+adds a linear baseline and concatenates recent features with the historical
+average. All nine new neural runs learned corrections and beat persistence on
+validation MSE. Mean MSE was 5.2802 for averaging, 5.3046 for attention, and
+5.3966 for gating, versus 5.8611 for persistence and 5.5012 for selected Ridge.
+These are validation results, not final generalization estimates.
+
+The shared final configuration is now fixed in `configs/final-frozen.json`:
+residual prediction with the mean-plus-latest head, kernels 3/7/25, and the
+original 30-epoch/patience-5 reporting budget with seeds 11/22/33. The test
+benchmark runner records the protocol before any test prediction.
+
 ## What the model does
 
 The input is the previous 96 hours of six load features and observed oil
@@ -52,6 +64,10 @@ plus a learned change. This output skip is separate from the attention module's
 internal feature residual. The direct mode remains the default for old configs
 and checkpoints.
 
+`temporal_pooling: "mean_last"` concatenates the mean historical feature vector
+with the latest feature vector. The default `"mean"` preserves the original
+head. The recent-feature head adds `channels * horizon` weights (384 here).
+
 ## Files and folders
 
 ```text
@@ -63,19 +79,23 @@ and checkpoints.
 ├── download_data.py          # Pinned ETTh1 download and provenance record
 ├── train.py                  # Full paired-seed comparison
 ├── sweep.py                  # Validation-only settings comparison and selection
+├── diagnostics.py            # Recent-feature head, verified reused controls, linear baseline
+├── linear_baseline.py        # Fit or evaluate saved linear Ridge forecasts
+├── final_benchmark.py        # Frozen test comparison and exact checkpoint rechecks
 ├── evaluate.py               # Re-evaluate a saved checkpoint without training
 ├── configs/                  # Main, kernel-search, and controlled head-ablation settings
 ├── data/README.md            # Local data location; raw data is ignored by Git
 ├── tka/
 │   ├── data.py               # Schema checks, splits, scaling, rolling windows
 │   ├── model.py              # Shared convolutions and three fusion modules
+│   ├── linear.py             # Deterministic linear residual forecasts and coefficient files
 │   ├── experiment.py         # Training, selection, metrics, checkpoints, plots
 │   └── reproducibility.py    # Seeds, deterministic settings, environment record
 ├── tests/test_pipeline.py    # Leakage, dimensions, gradients, repeatability
 ├── docs/experiment-plan.md   # Experiments and report preparation
 ├── docs/submission-checklist.md
 ├── examples/                # Verified demo output and validation evidence
-├── artifacts/               # Kernel screening and three-seed head ablation
+├── artifacts/               # Archived validation studies, checkpoints and reports
 └── runs/                    # Generated results; excluded from Git by default
 ```
 
@@ -214,16 +234,67 @@ effect. Summary error bars are sample standard deviations across three seeds,
 not confidence intervals or significance tests. The study uses validation only.
 Older configs and checkpoint evaluation retain their original behavior.
 
+## Recent-feature head and linear baseline diagnostic
+
+```powershell
+python diagnostics.py --output runs/temporal-diagnostics
+```
+
+This adds a deterministic linear Ridge baseline and trains the `mean_last`
+head for averaging, gating, and attention with seeds 101/202/303: nine new
+neural runs. It reuses the nine residual mean-head controls in
+`artifacts/head-ablation/residual/` after checking matching data, shared settings,
+device, and exact checkpoint metrics. Changing shared settings requires new
+matching controls; the runner refuses mismatches.
+
+The new runs keep kernels 3/7/25, history 96, horizon 24, channels 16, AdamW,
+the 15-epoch limit, patience 4, residual prediction, zero-head initialization,
+and validation selection including epoch zero. Its head retains the latest
+causal features alongside the historical mean. This changes both temporal
+information and parameter count, so any advantage is not solely evidence about
+information retention at equal capacity.
+
+The linear model uses the same 96 x 7 historical values flattened into a
+672-feature vector and fits 24 future changes from the latest temperature.
+Ridge alpha is chosen from `[0.1,1,10,100,1000]` using validation MSE. It has
+16,152 coefficients/intercepts, trains on training windows only, and saves
+numeric coefficient files plus the same scaler/data provenance. It uses
+float64 Cholesky solves and one BLAS thread through `threadpoolctl`. It has
+no training-seed randomness; report its deterministic score separately from
+neural mean/sample-standard-deviation summaries.
+
+Fit or evaluate this baseline separately:
+
+```powershell
+python linear_baseline.py fit --output runs/linear-baseline
+python linear_baseline.py evaluate --model runs/linear-baseline --split val
+```
+
+The combined runner evaluates validation only and writes a report, comparison
+plot, all alpha trials, paired neural differences, new checkpoints and their
+exact evaluation checks. The reused controls remain in their original folder.
+Use the saved histories to distinguish trained improvements from epoch-zero
+persistence. Test evaluation remains an explicit later step.
+
 ## Final ETTh1 test comparison after settings are frozen
 
 ```powershell
-python train.py --config runs/kernel-search/selected_config.json --data data/ETTh1.csv --output runs/main --evaluation-split test
+python final_benchmark.py --output runs/final-test
 ```
 
 The default runs three seeds (11, 22, 33) for each fusion variant: nine training
 runs with the same settings and epoch budget. Training is at most 30 epochs per
 run, with patience 5. Set `--device cuda` to use a compatible GPU; CPU is the
 default. Runtime depends on hardware; the full study has not been benchmarked.
+
+The runner checks the architecture against the lowest mean validation MSE
+across all three methods and tuning seeds. It records data/config/linear-model
+hashes before testing, then evaluates all methods and the already-fitted linear
+baseline. It performs no test-based tuning and writes a complete comparison
+report with means, sample standard deviations, paired differences, model sizes,
+and reproducible checkpoints. The initial smoke test previously exposed test
+scores; report that history explicitly rather than describing the test period
+as completely unseen.
 
 For a short ETTh1 pipeline check before the full experiment:
 

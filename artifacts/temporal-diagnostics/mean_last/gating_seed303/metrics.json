@@ -1,0 +1,14 @@
+{
+  "mse": 5.56049133859653,
+  "mae": 1.7593178517597161,
+  "fusion": "gating",
+  "seed": 303,
+  "best_epoch": 1,
+  "val_mse_scaled": 0.06603282540812626,
+  "train_seconds": 20.710994999855757,
+  "epochs_run": 5,
+  "initial_val_mse_scaled": 0.06960324045892251,
+  "parameters": 5880,
+  "evaluation_split": "val",
+  "evaluation_windows": 2857
+}

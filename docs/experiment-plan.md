@@ -39,10 +39,23 @@ control. All nine residual runs retained epoch zero, so this study found no
 retained learned correction beyond persistence. The detailed results and all
 18 checkpoints are in `artifacts/head-ablation/`.
 
-The next diagnostic should compare a simple linear autoregressive baseline
-with a shared head that retains recent temporal features, using validation
-data. Treat temporal mean pooling as a possible bottleneck, not a proven cause.
-Keep kernels fixed while testing the head so the effect can be interpreted.
+The next prespecified diagnostic is `python diagnostics.py`: compare a
+multivariate linear Ridge baseline with a shared head that concatenates mean
+and latest causal features, using validation data. It keeps kernels 3/7/25,
+context 96, horizon 24, width 16 and the previous 15-epoch/patience-4 budget.
+The nine verified residual mean-head controls are reused, and nine mean-plus-
+latest models use the same seeds 101/202/303. The new head has 384 extra weights,
+so information and capacity change together. Treat temporal pooling as a
+possible bottleneck, not a proven cause. The linear baseline selects alpha
+from 0.1/1/10/100/1000 on validation and is deterministic, with 16,152 parameters.
+
+The diagnostic is complete: all nine recent-feature runs retained learned
+corrections and beat persistence on validation MSE. Mean-plus-latest pooling
+has lower mean validation MSE across all fusion methods than historical-mean
+pooling. `configs/final-frozen.json` fixes that shared head for the reporting
+comparison. It retains the original main budget (30 epochs, patience 5) and
+uses separate seeds 11/22/33. `final_benchmark.py` records the protocol before
+test predictions and evaluates the selected linear coefficients without refitting.
 
 The earlier two-epoch smoke run already printed test metrics. Record that as
 prior test exposure in the final report. The current search selects settings

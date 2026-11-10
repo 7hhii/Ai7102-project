@@ -1,0 +1,14 @@
+{
+  "mse": 5.496939294244335,
+  "mae": 1.7492774706014675,
+  "fusion": "average",
+  "seed": 303,
+  "best_epoch": 1,
+  "val_mse_scaled": 0.06527812212859604,
+  "train_seconds": 14.041284200036898,
+  "epochs_run": 5,
+  "initial_val_mse_scaled": 0.06960324045892251,
+  "parameters": 4792,
+  "evaluation_split": "val",
+  "evaluation_windows": 2857
+}

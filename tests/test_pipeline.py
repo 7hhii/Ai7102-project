@@ -14,6 +14,7 @@ from sweep import run_sweep
 from tka.data import prepare, split_bounds, TARGET
 from tka.experiment import run_experiment
 from tka.model import ForecastModel
+from tka.linear import evaluate_linear, fit_linear
 from tka.reproducibility import seed_everything
 
 
@@ -77,7 +78,7 @@ class ScientificChecks(unittest.TestCase):
 
     def test_validation_experiment_never_evaluates_test(self):
         self.config.update(forecast_mode="residual", zero_init_head=True,
-                           select_initial_checkpoint=True)
+                           select_initial_checkpoint=True, temporal_pooling="mean_last")
         prepared = prepare(self.csv, self.config)
         prepared[0]["test"] = None  # Any test iteration or length access must fail.
         with patch("tka.experiment.prepare", return_value=prepared):
@@ -122,6 +123,42 @@ class ScientificChecks(unittest.TestCase):
         self.assertFalse(selection["test_evaluated"])
         self.assertEqual(selection["selected_setting"],
                          summary.sort_values("validation_mse").iloc[0].setting)
+
+    def test_recent_pooling_preserves_information_lost_by_mean(self):
+        features = torch.randn(2, 12, 4)
+        reordered = features.flip(1)
+        mean = ForecastModel(channels=4, kernels=[3, 7], horizon=4)
+        recent = ForecastModel(channels=4, kernels=[3, 7], horizon=4,
+                               temporal_pooling="mean_last")
+        torch.testing.assert_close(mean.pool_features(features), mean.pool_features(reordered))
+        self.assertFalse(torch.allclose(recent.pool_features(features), recent.pool_features(reordered)))
+        for fusion in ["average", "gating", "attention"]:
+            seed_everything(101)
+            old = ForecastModel(channels=4, kernels=[3, 7], horizon=4, fusion=fusion)
+            seed_everything(101)
+            new = ForecastModel(channels=4, kernels=[3, 7], horizon=4,
+                                fusion=fusion, temporal_pooling="mean_last")
+            for name, value in old.state_dict().items():
+                if not name.startswith("head."):
+                    torch.testing.assert_close(value, new.state_dict()[name], rtol=0, atol=0)
+            prediction = new(torch.randn(2, 12, 7))
+            prediction.square().mean().backward()
+            self.assertEqual(tuple(prediction.shape), (2, 4))
+            self.assertTrue(all(p.grad is not None and torch.isfinite(p.grad).all()
+                                for p in new.parameters()))
+
+    def test_linear_selection_reproduction_and_test_guard(self):
+        prepared = prepare(self.csv, self.config)
+        prepared[0]["test"] = None
+        destination = self.root / "linear"
+        with patch("tka.linear.prepare", return_value=prepared):
+            result = fit_linear(self.csv, self.config, [.1, 10.], destination)
+        rechecked = evaluate_linear(destination, self.csv)
+        self.assertEqual(rechecked, {key: result[key] for key in ["mse", "mae"]})
+        with self.csv.open("a", encoding="utf-8") as stream:
+            stream.write("\n")
+        with self.assertRaisesRegex(ValueError, "Dataset"):
+            evaluate_linear(destination, self.csv)
 
 
 if __name__ == "__main__":

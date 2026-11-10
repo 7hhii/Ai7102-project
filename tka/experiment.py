@@ -25,7 +25,8 @@ def make_model(config, fusion):
     return ForecastModel(channels=config["channels"], kernels=config["kernels"],
                          horizon=config["horizon"], fusion=fusion,
                          forecast_mode=config.get("forecast_mode", "direct"),
-                         zero_init_head=config.get("zero_init_head", False))
+                         zero_init_head=config.get("zero_init_head", False),
+                         temporal_pooling=config.get("temporal_pooling", "mean"))
 
 
 def predictions(model, dataset, batch_size, device):
@@ -134,6 +135,8 @@ def validate_config(config):
         raise ValueError("Invalid optimizer settings")
     if config.get("forecast_mode", "direct") not in {"direct", "residual"}:
         raise ValueError("forecast_mode must be direct or residual")
+    if config.get("temporal_pooling", "mean") not in {"mean", "mean_last"}:
+        raise ValueError("temporal_pooling must be mean or mean_last")
     for flag in ["zero_init_head", "select_initial_checkpoint"]:
         if not isinstance(config.get(flag, False), bool):
             raise ValueError(f"{flag} must be boolean")
