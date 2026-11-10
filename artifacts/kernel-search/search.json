@@ -1,0 +1,42 @@
+{
+  "description": "Initial validation-only kernel screening; single seed, not final evidence",
+  "screening_budget": {
+    "epochs": 15,
+    "patience": 4,
+    "seeds": [
+      101
+    ]
+  },
+  "candidates": [
+    {
+      "name": "k3-7-25",
+      "overrides": {
+        "kernels": [
+          3,
+          7,
+          25
+        ]
+      }
+    },
+    {
+      "name": "k3-7-49",
+      "overrides": {
+        "kernels": [
+          3,
+          7,
+          49
+        ]
+      }
+    },
+    {
+      "name": "k3-13-25",
+      "overrides": {
+        "kernels": [
+          3,
+          13,
+          25
+        ]
+      }
+    }
+  ]
+}

@@ -53,7 +53,8 @@ def evaluate_model(model, dataset, config, scaling, device):
     return score(p, y), p, y
 
 
-def train_one(sets, config, scaling, metadata, fusion, seed, destination, device):
+def train_one(sets, config, scaling, metadata, fusion, seed, destination, device,
+              evaluation_split="test"):
     seed_everything(seed)
     model = make_model(config, fusion).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=config["learning_rate"],
@@ -81,6 +82,9 @@ def train_one(sets, config, scaling, metadata, fusion, seed, destination, device
         val_mse = score(p, y)["mse"]
         history.append({"epoch": epoch, "train_mse_scaled": total / count,
                         "val_mse_scaled": val_mse})
+        if epoch == 1 or epoch % 5 == 0:
+            print(f"  {fusion} seed={seed}, epoch={epoch}: validation scaled MSE={val_mse:.6f}",
+                  flush=True)
         if val_mse < best:
             best, wait, best_epoch = val_mse, 0, epoch
             best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
@@ -94,16 +98,18 @@ def train_one(sets, config, scaling, metadata, fusion, seed, destination, device
     # Only tensor weights and primitive metadata: weights_only=True can load this.
     torch.save({"state_dict": best_state, "config": config, "fusion": fusion,
                 "seed": seed, "scaling": scaling, "dataset": metadata,
-                "best_epoch": best_epoch}, destination / "checkpoint.pt")
+                "best_epoch": best_epoch, "evaluation_split": evaluation_split},
+               destination / "checkpoint.pt")
     pd.DataFrame(history).to_csv(destination / "history.csv", index=False)
-    metrics, p, y = evaluate_model(model, sets["test"], config, scaling, device)
+    metrics, p, y = evaluate_model(model, sets[evaluation_split], config, scaling, device)
     metrics.update({"fusion": fusion, "seed": seed, "best_epoch": best_epoch,
                     "val_mse_scaled": best, "train_seconds": train_seconds,
                     "parameters": sum(v.numel() for v in model.parameters()),
-                    "test_windows": len(sets["test"])})
+                    "evaluation_split": evaluation_split,
+                    "evaluation_windows": len(sets[evaluation_split])})
     save_json(destination / "metrics.json", metrics)
     np.savez_compressed(destination / "predictions.npz", prediction=p, target=y,
-                        origins=sets["test"].origins)
+                        origins=sets[evaluation_split].origins)
     return metrics, p, y
 
 
@@ -123,9 +129,12 @@ def validate_config(config):
         raise ValueError("Kernels must be positive integers")
 
 
-def run_experiment(csv, config, output, device="cpu", label="ETTh1 experiment"):
+def run_experiment(csv, config, output, device="cpu", label="ETTh1 experiment",
+                   evaluation_split="test"):
     config = deepcopy(config)
     validate_config(config)
+    if evaluation_split not in {"val", "test"}:
+        raise ValueError("evaluation_split must be val or test")
     if device == "cuda" and not torch.cuda.is_available():
         raise ValueError("CUDA requested but unavailable")
     sets, scaling, metadata, _ = prepare(csv, config)
@@ -135,21 +144,23 @@ def run_experiment(csv, config, output, device="cpu", label="ETTh1 experiment"):
     save_json(output / "environment.json", environment())
     save_json(output / "dataset.json", metadata)
     save_json(output / "scaling.json", scaling)
-    save_json(output / "run.json", {"label": label, "device": device})
+    save_json(output / "run.json", {"label": label, "device": device,
+                                    "evaluation_split": evaluation_split})
     rows, first_forecasts = [], {}
-    persistence, p, truth = evaluate_model(None, sets["test"], config, scaling, device)
-    save_json(output / "persistence.json", persistence)
+    persistence, p, truth = evaluate_model(None, sets[evaluation_split], config, scaling, device)
+    save_json(output / "persistence.json", {**persistence, "evaluation_split": evaluation_split})
     first_forecasts["persistence"] = p[0]
     np.savez_compressed(output / "persistence_predictions.npz", prediction=p, target=truth,
-                        origins=sets["test"].origins)
+                        origins=sets[evaluation_split].origins)
     for fusion in config["fusions"]:
         for seed in config["seeds"]:
             metrics, p, truth = train_one(sets, config, scaling, metadata, fusion, seed,
-                                          output / f"{fusion}_seed{seed}", device)
+                                          output / f"{fusion}_seed{seed}", device,
+                                          evaluation_split=evaluation_split)
             rows.append(metrics)
             if seed == config["seeds"][0]:
                 first_forecasts[fusion] = p[0]
-            print(f"{fusion:9} seed={seed}: MSE={metrics['mse']:.6f}, "
+            print(f"{fusion:9} seed={seed}, {evaluation_split}: MSE={metrics['mse']:.6f}, "
                   f"MAE={metrics['mae']:.6f}, params={metrics['parameters']}", flush=True)
     results = pd.DataFrame(rows)
     results.to_csv(output / "results.csv", index=False)
@@ -164,7 +175,7 @@ def run_experiment(csv, config, output, device="cpu", label="ETTh1 experiment"):
     for name, forecast in first_forecasts.items():
         ax.plot(hours, forecast, label=name, linestyle="--" if name == "persistence" else "-")
     ax.set(xlabel="Forecast lead (hours)", ylabel="Oil temperature (original units)",
-           title=f"{label}: first test window, seed {config['seeds'][0]}")
+           title=f"{label}: first {evaluation_split} window, seed {config['seeds'][0]}")
     ax.legend(ncol=3)
     ax.grid(alpha=.2)
     fig.tight_layout()

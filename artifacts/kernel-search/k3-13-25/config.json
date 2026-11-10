@@ -1,0 +1,24 @@
+{
+  "lookback": 96,
+  "horizon": 24,
+  "kernels": [
+    3,
+    13,
+    25
+  ],
+  "channels": 16,
+  "batch_size": 64,
+  "epochs": 15,
+  "patience": 4,
+  "learning_rate": 0.001,
+  "weight_decay": 0.0001,
+  "split": "ett",
+  "seeds": [
+    101
+  ],
+  "fusions": [
+    "average",
+    "gating",
+    "attention"
+  ]
+}

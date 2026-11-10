@@ -1,0 +1,5 @@
+{
+  "label": "Validation k3-13-25",
+  "device": "cpu",
+  "evaluation_split": "val"
+}

@@ -11,19 +11,27 @@ Treat these as starting settings to agree with the team, not proposal facts.
 
 1. Run the offline demo and scientific tests.
 2. Download ETTh1 and inspect dates, values, and the recorded split boundaries.
-3. Make a separate smoke configuration with one seed and two epochs; give it a
-   separate output directory. Do not report it as the final comparison.
-4. Freeze the main configuration before inspecting test results. Run all three
-   fusions with identical tuning budgets and at least the three supplied seeds.
-5. Use validation data for any tuning. If testing additional horizons (for
+3. Run `python sweep.py` for the prespecified three-kernel-set, three-method
+   validation-only screening pass (seed 101, at most 15 epochs, patience 4).
+   Review `validation_summary.csv` and learning curves. It is preliminary;
+   a single screening seed cannot establish a robust method ranking.
+4. The sweep chooses shared settings by mean validation MSE across methods.
+   Freeze the main configuration before evaluating test data. Run all three
+   fusions with identical tuning budgets and at least seeds 11, 22, and 33.
+5. Use validation data for any further tuning. If testing additional horizons (for
    example 48 or 96), create separate configurations and output directories.
 6. Compare mean and sample standard deviation of test MSE/MAE, parameter counts,
    and persistence performance. Inspect paired-seed differences. Three seeds
    give limited evidence; do not claim statistical significance from means alone.
-7. Save every reported configuration, checkpoint, prediction array, data hash,
+7. Use `--evaluation-split test` only for the final frozen comparison; the CLI
+   defaults to validation. Save every reported config, checkpoint, prediction array, data hash,
    and environment. Verify evaluation from a clean checkout.
 
 ## Useful targeted ablations
+
+The earlier two-epoch smoke run already printed test metrics. Record that as
+prior test exposure in the final report. The current search selects settings
+using validation only; do not describe the test set as never previously seen.
 
 - A single kernel under the same framework, to measure the benefit of multiple
   temporal scales (requires a separate config with one kernel).

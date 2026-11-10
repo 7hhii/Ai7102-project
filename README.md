@@ -10,8 +10,15 @@ analysis, and the final course report remain to be completed. Synthetic demo
 scores must not be presented as ETTh1 results.
 
 The supplied `examples/` contains an executed demo, small pretrained **synthetic**
-checkpoints, and evidence of an ETTh1 smoke run. The demo, three scientific
+checkpoints, and evidence of an ETTh1 smoke run. The demo, scientific
 checks, and checkpoint re-evaluation have been verified on Windows CPU.
+
+## First real-data experiment
+
+The completed [validation screening](artifacts/kernel-search/README.md)
+contains nine ETTh1 runs, all checkpoints, detailed MSE/MAE, and reproduction
+commands. Persistence outperformed every trained variant in this initial
+single-seed pass. Final test experiments and the course report remain pending.
 
 ## What the model does
 
@@ -43,6 +50,7 @@ complete fusion modules rather than isolating the attention operator alone.
 ├── demo.py                   # Offline end-to-end synthetic example
 ├── download_data.py          # Pinned ETTh1 download and provenance record
 ├── train.py                  # Full paired-seed comparison
+├── sweep.py                  # Validation-only settings comparison and selection
 ├── evaluate.py               # Re-evaluate a saved checkpoint without training
 ├── configs/                  # Main settings and separate two-epoch smoke config
 ├── data/README.md            # Local data location; raw data is ignored by Git
@@ -55,6 +63,7 @@ complete fusion modules rather than isolating the attention operator alone.
 ├── docs/experiment-plan.md   # Experiments and report preparation
 ├── docs/submission-checklist.md
 ├── examples/                # Verified demo output and validation evidence
+├── artifacts/kernel-search/  # First ETTh1 validation study, metrics and checkpoints
 └── runs/                    # Generated results; excluded from Git by default
 ```
 
@@ -134,10 +143,45 @@ Verified ETTh1 SHA-256:
 `f18de3ad269cef59bb07b5438d79bb3042d3be49bdeecf01c1cd6d29695ee066`.
 The downloader rejects files whose bytes do not match this digest.
 
-## Train the ETTh1 comparison
+## Compare settings on validation data first
+
+After setup and dataset download, start the prespecified kernel sweep:
 
 ```powershell
-python train.py --config configs/main.json --data data/ETTh1.csv --output runs/main
+python sweep.py --output runs/kernel-search
+```
+
+It compares `[3,7,25]`, `[3,7,49]`, and `[3,13,25]` for averaging, gating, and
+attention: nine runs. History length stays at 96 hours, forecast horizon at
+24 hours, and width at 16 channels. Each run gets seed 101, up to 15 epochs,
+and early-stopping patience 4. The dataset, optimizer, and learning rate are
+shared. This is **single-seed screening**, not final evidence of superiority.
+
+The sweep evaluates validation data only. It saves all per-run checkpoints,
+histories, prediction arrays, validation MSE/MAE in original units, parameter
+counts, training times, a comparison figure, and source-file hashes. Use
+`validation_summary.csv` to compare methods and settings. `selection.json`
+chooses a shared setting by the lowest mean validation MSE across the three
+methods and screening seeds. This is a prespecified rule for shared settings,
+not exhaustive optimization or an independent estimate of generalization.
+
+`selected_config.json` restores the main epoch budget and seeds from
+`configs/main.json`. Review the validation evidence with the team and freeze
+the final protocol before running the test comparison. An optional next search
+can vary lookback or channels while keeping target, horizon, and split fixed.
+Prespecify candidates and equal budgets for all methods; record every attempt.
+
+For an individual exploratory configuration, `train.py` also defaults to
+validation evaluation:
+
+```powershell
+python train.py --config configs/main.json --output runs/validation --evaluation-split val
+```
+
+## Final ETTh1 test comparison after settings are frozen
+
+```powershell
+python train.py --config runs/kernel-search/selected_config.json --data data/ETTh1.csv --output runs/main --evaluation-split test
 ```
 
 The default runs three seeds (11, 22, 33) for each fusion variant: nine training
@@ -148,7 +192,7 @@ default. Runtime depends on hardware; the full study has not been benchmarked.
 For a short ETTh1 pipeline check before the full experiment:
 
 ```powershell
-python train.py --config configs/smoke.json --output runs/ett-smoke --label "ETTh1 smoke test - not final research results"
+python train.py --config configs/smoke.json --output runs/ett-smoke --evaluation-split val --label "ETTh1 validation smoke test"
 ```
 
 This uses two epochs and one seed per variant. It is not the final comparison.
@@ -172,10 +216,10 @@ origins: observed past test values are available at later forecast origins.
 
 The feature scaler is fit on training rows only. Models minimize scaled MSE
 using AdamW and gradient clipping. Validation MSE selects the best epoch; the
-test set is evaluated only after selection. Test MSE and MAE are computed after
+test set is evaluated only when `--evaluation-split test` is requested. MSE and MAE are computed after
 inverse scaling, averaged over all forecast origins and all 24 leads. Overlapping
 targets contribute at multiple leads; this is not a single forecast of the
-entire test sequence. No hyperparameter search is included yet.
+entire evaluation sequence. Use the same evaluation split when comparing scores.
 
 ## Outputs and reproduction
 
@@ -193,8 +237,11 @@ python evaluate.py --checkpoint runs/main/attention_seed11/checkpoint.pt --data 
 ```
 
 For a demo checkpoint, use its generated `synthetic.csv` as `--data`. Evaluation
-checks the exact data hash and uses the saved scaling and configuration. Keep
-the checkpoint, configuration, dataset digest, and environment for **each run
+checks the exact data hash and uses the saved scaling and configuration.
+New checkpoints default to their saved evaluation split,
+and old starter demo checkpoints default to test. An explicit `--split val` or
+`--split test` overrides this; the kernel sweep always uses validation.
+Keep the checkpoint, configuration, dataset digest, and environment for **each run
 cited in the report**, including baselines. To include report artifacts in Git,
 copy them from ignored `runs/` into a tracked `artifacts/` directory and update
 this README with their actual evaluation commands. For large files, use Git LFS

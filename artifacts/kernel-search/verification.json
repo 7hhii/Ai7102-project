@@ -1,0 +1,99 @@
+{
+  "scientific_checks_passed": 5,
+  "checkpoint_evaluations": [
+    {
+      "setting": "k3-7-25",
+      "fusion": "average",
+      "evaluation_split": "val",
+      "metrics": {
+        "mse": 20.660276788929735,
+        "mae": 3.5173158107863283
+      },
+      "exact_match": true
+    },
+    {
+      "setting": "k3-7-25",
+      "fusion": "gating",
+      "evaluation_split": "val",
+      "metrics": {
+        "mse": 14.647373643788203,
+        "mae": 3.0802986903293395
+      },
+      "exact_match": true
+    },
+    {
+      "setting": "k3-7-25",
+      "fusion": "attention",
+      "evaluation_split": "val",
+      "metrics": {
+        "mse": 12.39465255371966,
+        "mae": 2.829593330752538
+      },
+      "exact_match": true
+    },
+    {
+      "setting": "k3-7-49",
+      "fusion": "average",
+      "evaluation_split": "val",
+      "metrics": {
+        "mse": 18.39803035418789,
+        "mae": 3.2890316522316407
+      },
+      "exact_match": true
+    },
+    {
+      "setting": "k3-7-49",
+      "fusion": "gating",
+      "evaluation_split": "val",
+      "metrics": {
+        "mse": 14.778983410121736,
+        "mae": 3.0441146037113804
+      },
+      "exact_match": true
+    },
+    {
+      "setting": "k3-7-49",
+      "fusion": "attention",
+      "evaluation_split": "val",
+      "metrics": {
+        "mse": 17.026501649430333,
+        "mae": 3.2735906859959063
+      },
+      "exact_match": true
+    },
+    {
+      "setting": "k3-13-25",
+      "fusion": "average",
+      "evaluation_split": "val",
+      "metrics": {
+        "mse": 15.95573702863859,
+        "mae": 3.161553969636186
+      },
+      "exact_match": true
+    },
+    {
+      "setting": "k3-13-25",
+      "fusion": "gating",
+      "evaluation_split": "val",
+      "metrics": {
+        "mse": 19.02382391719081,
+        "mae": 3.4286081012033143
+      },
+      "exact_match": true
+    },
+    {
+      "setting": "k3-13-25",
+      "fusion": "attention",
+      "evaluation_split": "val",
+      "metrics": {
+        "mse": 17.49026150383585,
+        "mae": 3.3287706588793187
+      },
+      "exact_match": true
+    }
+  ],
+  "all_checkpoint_metrics_exact": true,
+  "study_evaluation_split": "val",
+  "study_test_evaluated": false,
+  "single_screening_seed": 101
+}

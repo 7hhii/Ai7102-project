@@ -3,12 +3,14 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import torch
 
 from demo import synthetic_frame
 from evaluate import evaluate_checkpoint
+from sweep import run_sweep
 from tka.data import prepare, split_bounds, TARGET
 from tka.experiment import run_experiment
 from tka.model import ForecastModel
@@ -72,6 +74,35 @@ class ScientificChecks(unittest.TestCase):
             stream.write("\n")  # Even byte-only changes should invalidate provenance.
         with self.assertRaisesRegex(ValueError, "Dataset"):
             evaluate_checkpoint(checkpoint, self.csv)
+
+    def test_validation_experiment_never_evaluates_test(self):
+        prepared = prepare(self.csv, self.config)
+        prepared[0]["test"] = None  # Any test iteration or length access must fail.
+        with patch("tka.experiment.prepare", return_value=prepared):
+            result = run_experiment(self.csv, self.config, self.root / "validation",
+                                    label="validation guard", evaluation_split="val")
+        self.assertEqual(result.iloc[0].evaluation_split, "val")
+        checkpoint = self.root / "validation/attention_seed7/checkpoint.pt"
+        metrics = evaluate_checkpoint(checkpoint, self.csv)
+        self.assertEqual(metrics["mse"], float(result.iloc[0].mse))
+
+    def test_sweep_preserves_main_budget_and_uses_validation(self):
+        search = {"screening_budget": {"epochs": 1, "patience": 1, "seeds": [101]},
+                  "candidates": [{"name": "small", "overrides": {"kernels": [3, 7]}},
+                                 {"name": "wide", "overrides": {"kernels": [3, 9]}}]}
+        prepared = prepare(self.csv, self.config)
+        prepared[0]["test"] = None
+        destination = self.root / "sweep"
+        with patch("tka.experiment.prepare", return_value=prepared):
+            summary = run_sweep(self.csv, self.config, search, destination)
+        selected = json.loads((destination / "selected_config.json").read_text())
+        selection = json.loads((destination / "selection.json").read_text())
+        self.assertEqual(len(summary), 2)
+        self.assertEqual(selected["seeds"], self.config["seeds"])
+        self.assertEqual(selected["epochs"], self.config["epochs"])
+        self.assertFalse(selection["test_evaluated"])
+        self.assertEqual(selection["selected_setting"],
+                         summary.sort_values("validation_mse").iloc[0].setting)
 
 
 if __name__ == "__main__":
