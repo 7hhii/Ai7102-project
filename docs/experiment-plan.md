@@ -29,6 +29,21 @@ Treat these as starting settings to agree with the team, not proposal facts.
 
 ## Useful targeted ablations
 
+The completed controlled ablation uses `configs/head-ablation-base.json` and
+`configs/head-ablation-search.json`: direct versus last-temperature residual,
+three fusion methods, seeds 101/202/303, kernels 3/7/25, context 96, horizon 24,
+15-epoch budget and patience 4. Both arms zero-initialize the final layer and
+permit validation to select epoch zero. Compare matched seeds within this study;
+the earlier random-head kernel sweep is historical context, not the matched
+control. All nine residual runs retained epoch zero, so this study found no
+retained learned correction beyond persistence. The detailed results and all
+18 checkpoints are in `artifacts/head-ablation/`.
+
+The next diagnostic should compare a simple linear autoregressive baseline
+with a shared head that retains recent temporal features, using validation
+data. Treat temporal mean pooling as a possible bottleneck, not a proven cause.
+Keep kernels fixed while testing the head so the effect can be interpreted.
+
 The earlier two-epoch smoke run already printed test metrics. Record that as
 prior test exposure in the final report. The current search selects settings
 using validation only; do not describe the test set as never previously seen.

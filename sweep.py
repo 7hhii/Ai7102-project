@@ -40,9 +40,9 @@ def run_sweep(csv, base_config, search, output, device="cpu"):
     if any(Path(name).name != name or name in {".", ".."} for name in names):
         raise ValueError("Candidate names must be plain directory names")
     # Preserve target, split, optimizer, methods, and budgets across this kernel study.
-    if any(set(candidate["overrides"]) - {"kernels", "lookback", "channels"}
+    if any(set(candidate["overrides"]) - {"kernels", "lookback", "channels", "forecast_mode"}
            for candidate in candidates):
-        raise ValueError("Search overrides may change kernels, lookback, or channels only")
+        raise ValueError("Search overrides may change kernels, lookback, channels, or forecast_mode")
     budget = search["screening_budget"]
     if set(budget) != {"epochs", "patience", "seeds"}:
         raise ValueError("Screening budget must contain epochs, patience, and seeds")
@@ -62,7 +62,8 @@ def run_sweep(csv, base_config, search, output, device="cpu"):
         hashlib.sha256(path.read_bytes()).hexdigest() for path in sorted(sources)})
     rows = []
     for candidate, config in zip(candidates, configs):
-        print(f"\nSetting {candidate['name']}: {config['kernels']} (validation only)", flush=True)
+        print(f"\nSetting {candidate['name']}: kernels={config['kernels']}, "
+              f"forecast_mode={config.get('forecast_mode', 'direct')} (validation only)", flush=True)
         result = run_experiment(csv, config, output / candidate["name"], device,
                                 label=f"Validation {candidate['name']}", evaluation_split="val")
         result.insert(0, "setting", candidate["name"])
@@ -93,11 +94,12 @@ def run_sweep(csv, base_config, search, output, device="cpu"):
     for index, method in enumerate(methods):
         values = table[table.fusion == method].set_index("setting").loc[names]
         offset = (index - (len(methods) - 1) / 2) * width
-        ax.bar(x + offset, values.validation_mse, width, label=method)
+        ax.bar(x + offset, values.validation_mse, width, label=method,
+               yerr=values.validation_mse_std, capsize=3)
     baseline = json.loads((output / names[0] / "persistence.json").read_text(encoding="utf-8"))
     ax.axhline(baseline["mse"], color="black", linestyle="--", label="Persistence")
     ax.set(xticks=x, xticklabels=names, ylabel="Validation MSE (original units squared)",
-           title=f"ETTh1 kernel screening: validation only, {base_config['horizon']}-hour forecast")
+           title=f"ETTh1 settings comparison: validation only, {base_config['horizon']}-hour forecast")
     ax.legend(ncol=4, loc="upper center", bbox_to_anchor=(.5, -.12))
     ax.grid(axis="y", alpha=.2)
     fig.tight_layout()

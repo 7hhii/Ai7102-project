@@ -23,7 +23,9 @@ def save_json(path, obj):
 
 def make_model(config, fusion):
     return ForecastModel(channels=config["channels"], kernels=config["kernels"],
-                         horizon=config["horizon"], fusion=fusion)
+                         horizon=config["horizon"], fusion=fusion,
+                         forecast_mode=config.get("forecast_mode", "direct"),
+                         zero_init_head=config.get("zero_init_head", False))
 
 
 def predictions(model, dataset, batch_size, device):
@@ -64,6 +66,16 @@ def train_one(sets, config, scaling, metadata, fusion, seed, destination, device
     best, wait, history, best_epoch = float("inf"), 0, [], 0
     best_state = None
     started = time.perf_counter()
+    initial_val_mse = None
+    if config.get("select_initial_checkpoint", False):
+        # Permit the epoch-zero reference for both arms of the controlled study.
+        p, y = predictions(model, sets["val"], config["batch_size"], device)
+        initial_val_mse = score(p, y)["mse"]
+        best = initial_val_mse
+        best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+        history.append({"epoch": 0, "train_mse_scaled": None,
+                        "val_mse_scaled": initial_val_mse})
+        print(f"  {fusion} seed={seed}, epoch=0: validation scaled MSE={best:.6f}", flush=True)
     for epoch in range(1, config["epochs"] + 1):
         model.train()
         total, count = 0., 0
@@ -104,6 +116,7 @@ def train_one(sets, config, scaling, metadata, fusion, seed, destination, device
     metrics, p, y = evaluate_model(model, sets[evaluation_split], config, scaling, device)
     metrics.update({"fusion": fusion, "seed": seed, "best_epoch": best_epoch,
                     "val_mse_scaled": best, "train_seconds": train_seconds,
+                    "epochs_run": epoch, "initial_val_mse_scaled": initial_val_mse,
                     "parameters": sum(v.numel() for v in model.parameters()),
                     "evaluation_split": evaluation_split,
                     "evaluation_windows": len(sets[evaluation_split])})
@@ -119,6 +132,11 @@ def validate_config(config):
             raise ValueError(f"{key} must be a positive integer")
     if config["learning_rate"] <= 0 or config["weight_decay"] < 0:
         raise ValueError("Invalid optimizer settings")
+    if config.get("forecast_mode", "direct") not in {"direct", "residual"}:
+        raise ValueError("forecast_mode must be direct or residual")
+    for flag in ["zero_init_head", "select_initial_checkpoint"]:
+        if not isinstance(config.get(flag, False), bool):
+            raise ValueError(f"{flag} must be boolean")
     if not config["seeds"] or len(set(config["seeds"])) != len(config["seeds"]):
         raise ValueError("Provide nonempty, unique seeds")
     if not config["fusions"] or len(set(config["fusions"])) != len(config["fusions"]):

@@ -76,6 +76,8 @@ class ScientificChecks(unittest.TestCase):
             evaluate_checkpoint(checkpoint, self.csv)
 
     def test_validation_experiment_never_evaluates_test(self):
+        self.config.update(forecast_mode="residual", zero_init_head=True,
+                           select_initial_checkpoint=True)
         prepared = prepare(self.csv, self.config)
         prepared[0]["test"] = None  # Any test iteration or length access must fail.
         with patch("tka.experiment.prepare", return_value=prepared):
@@ -85,6 +87,23 @@ class ScientificChecks(unittest.TestCase):
         checkpoint = self.root / "validation/attention_seed7/checkpoint.pt"
         metrics = evaluate_checkpoint(checkpoint, self.csv)
         self.assertEqual(metrics["mse"], float(result.iloc[0].mse))
+
+    def test_residual_zero_head_is_exactly_persistence(self):
+        x = torch.randn(2, 12, 7)
+        for fusion in ["average", "gating", "attention"]:
+            seed_everything(101)
+            direct = ForecastModel(channels=4, kernels=[3, 7], horizon=4,
+                                   fusion=fusion, zero_init_head=True)
+            seed_everything(101)
+            residual = ForecastModel(channels=4, kernels=[3, 7], horizon=4,
+                                     fusion=fusion, forecast_mode="residual",
+                                     zero_init_head=True)
+            for name, value in direct.state_dict().items():
+                torch.testing.assert_close(value, residual.state_dict()[name], rtol=0, atol=0)
+            torch.testing.assert_close(direct(x), torch.zeros(2, 4), rtol=0, atol=0)
+            torch.testing.assert_close(residual(x), x[:, -1, -1:].expand(-1, 4), rtol=0, atol=0)
+            self.assertEqual(sum(p.numel() for p in direct.parameters()),
+                             sum(p.numel() for p in residual.parameters()))
 
     def test_sweep_preserves_main_budget_and_uses_validation(self):
         search = {"screening_budget": {"epochs": 1, "patience": 1, "seeds": [101]},

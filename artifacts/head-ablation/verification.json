@@ -1,0 +1,226 @@
+{
+  "scientific_tests_passed": 6,
+  "legacy_demo_checkpoint_reproduced": true,
+  "source_hashes_match": true,
+  "all_18_checkpoints_exact": true,
+  "all_18_prediction_arrays_exact": true,
+  "test_evaluated": false,
+  "checkpoint_checks": [
+    {
+      "mode": "direct",
+      "fusion": "average",
+      "seed": 101,
+      "evaluation_split": "val",
+      "metrics": {
+        "mse": 15.644170594649786,
+        "mae": 3.0878722147342765
+      },
+      "checkpoint_exact": true,
+      "prediction_array_exact": true
+    },
+    {
+      "mode": "direct",
+      "fusion": "average",
+      "seed": 202,
+      "evaluation_split": "val",
+      "metrics": {
+        "mse": 16.2229235461109,
+        "mae": 3.179694215681364
+      },
+      "checkpoint_exact": true,
+      "prediction_array_exact": true
+    },
+    {
+      "mode": "direct",
+      "fusion": "average",
+      "seed": 303,
+      "evaluation_split": "val",
+      "metrics": {
+        "mse": 16.03737728889504,
+        "mae": 3.146363577516412
+      },
+      "checkpoint_exact": true,
+      "prediction_array_exact": true
+    },
+    {
+      "mode": "direct",
+      "fusion": "gating",
+      "seed": 101,
+      "evaluation_split": "val",
+      "metrics": {
+        "mse": 15.760180034216642,
+        "mae": 3.157046271401221
+      },
+      "checkpoint_exact": true,
+      "prediction_array_exact": true
+    },
+    {
+      "mode": "direct",
+      "fusion": "gating",
+      "seed": 202,
+      "evaluation_split": "val",
+      "metrics": {
+        "mse": 15.463381253461083,
+        "mae": 3.1490693976728394
+      },
+      "checkpoint_exact": true,
+      "prediction_array_exact": true
+    },
+    {
+      "mode": "direct",
+      "fusion": "gating",
+      "seed": 303,
+      "evaluation_split": "val",
+      "metrics": {
+        "mse": 14.028917728339279,
+        "mae": 2.984221225232212
+      },
+      "checkpoint_exact": true,
+      "prediction_array_exact": true
+    },
+    {
+      "mode": "direct",
+      "fusion": "attention",
+      "seed": 101,
+      "evaluation_split": "val",
+      "metrics": {
+        "mse": 14.255980544780835,
+        "mae": 2.9833792615452954
+      },
+      "checkpoint_exact": true,
+      "prediction_array_exact": true
+    },
+    {
+      "mode": "direct",
+      "fusion": "attention",
+      "seed": 202,
+      "evaluation_split": "val",
+      "metrics": {
+        "mse": 14.574373095624376,
+        "mae": 3.031285988605626
+      },
+      "checkpoint_exact": true,
+      "prediction_array_exact": true
+    },
+    {
+      "mode": "direct",
+      "fusion": "attention",
+      "seed": 303,
+      "evaluation_split": "val",
+      "metrics": {
+        "mse": 15.114681616231236,
+        "mae": 3.1003533163387145
+      },
+      "checkpoint_exact": true,
+      "prediction_array_exact": true
+    },
+    {
+      "mode": "residual",
+      "fusion": "average",
+      "seed": 101,
+      "evaluation_split": "val",
+      "metrics": {
+        "mse": 5.861148804674064,
+        "mae": 1.7930312209866521
+      },
+      "checkpoint_exact": true,
+      "prediction_array_exact": true
+    },
+    {
+      "mode": "residual",
+      "fusion": "average",
+      "seed": 202,
+      "evaluation_split": "val",
+      "metrics": {
+        "mse": 5.861148804674064,
+        "mae": 1.7930312209866521
+      },
+      "checkpoint_exact": true,
+      "prediction_array_exact": true
+    },
+    {
+      "mode": "residual",
+      "fusion": "average",
+      "seed": 303,
+      "evaluation_split": "val",
+      "metrics": {
+        "mse": 5.861148804674064,
+        "mae": 1.7930312209866521
+      },
+      "checkpoint_exact": true,
+      "prediction_array_exact": true
+    },
+    {
+      "mode": "residual",
+      "fusion": "gating",
+      "seed": 101,
+      "evaluation_split": "val",
+      "metrics": {
+        "mse": 5.861148804674064,
+        "mae": 1.7930312209866521
+      },
+      "checkpoint_exact": true,
+      "prediction_array_exact": true
+    },
+    {
+      "mode": "residual",
+      "fusion": "gating",
+      "seed": 202,
+      "evaluation_split": "val",
+      "metrics": {
+        "mse": 5.861148804674064,
+        "mae": 1.7930312209866521
+      },
+      "checkpoint_exact": true,
+      "prediction_array_exact": true
+    },
+    {
+      "mode": "residual",
+      "fusion": "gating",
+      "seed": 303,
+      "evaluation_split": "val",
+      "metrics": {
+        "mse": 5.861148804674064,
+        "mae": 1.7930312209866521
+      },
+      "checkpoint_exact": true,
+      "prediction_array_exact": true
+    },
+    {
+      "mode": "residual",
+      "fusion": "attention",
+      "seed": 101,
+      "evaluation_split": "val",
+      "metrics": {
+        "mse": 5.861148804674064,
+        "mae": 1.7930312209866521
+      },
+      "checkpoint_exact": true,
+      "prediction_array_exact": true
+    },
+    {
+      "mode": "residual",
+      "fusion": "attention",
+      "seed": 202,
+      "evaluation_split": "val",
+      "metrics": {
+        "mse": 5.861148804674064,
+        "mae": 1.7930312209866521
+      },
+      "checkpoint_exact": true,
+      "prediction_array_exact": true
+    },
+    {
+      "mode": "residual",
+      "fusion": "attention",
+      "seed": 303,
+      "evaluation_split": "val",
+      "metrics": {
+        "mse": 5.861148804674064,
+        "mae": 1.7930312209866521
+      },
+      "checkpoint_exact": true,
+      "prediction_array_exact": true
+    }
+  ]
+}

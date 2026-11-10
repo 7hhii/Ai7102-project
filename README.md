@@ -20,6 +20,12 @@ contains nine ETTh1 runs, all checkpoints, detailed MSE/MAE, and reproduction
 commands. Persistence outperformed every trained variant in this initial
 single-seed pass. Final test experiments and the course report remain pending.
 
+The completed [three-seed head ablation](artifacts/head-ablation/README.md)
+compares direct forecasts with forecasts of changes from the last observed
+temperature. It archives 18 verified checkpoints and paired validation results.
+All 9/9 residual runs retained persistence; no learned gain
+was retained in this study.
+
 ## What the model does
 
 The input is the previous 96 hours of six load features and observed oil
@@ -40,6 +46,12 @@ last-observed-temperature persistence baseline provides a simple reference.
 The attention residual is part of this initial variant; the study compares
 complete fusion modules rather than isolating the attention operator alone.
 
+`forecast_mode: "residual"` adds the last observed standardized OT to the head's
+predicted change at every lead. In original units this is the last temperature
+plus a learned change. This output skip is separate from the attention module's
+internal feature residual. The direct mode remains the default for old configs
+and checkpoints.
+
 ## Files and folders
 
 ```text
@@ -52,7 +64,7 @@ complete fusion modules rather than isolating the attention operator alone.
 ├── train.py                  # Full paired-seed comparison
 ├── sweep.py                  # Validation-only settings comparison and selection
 ├── evaluate.py               # Re-evaluate a saved checkpoint without training
-├── configs/                  # Main settings and separate two-epoch smoke config
+├── configs/                  # Main, kernel-search, and controlled head-ablation settings
 ├── data/README.md            # Local data location; raw data is ignored by Git
 ├── tka/
 │   ├── data.py               # Schema checks, splits, scaling, rolling windows
@@ -63,7 +75,7 @@ complete fusion modules rather than isolating the attention operator alone.
 ├── docs/experiment-plan.md   # Experiments and report preparation
 ├── docs/submission-checklist.md
 ├── examples/                # Verified demo output and validation evidence
-├── artifacts/kernel-search/  # First ETTh1 validation study, metrics and checkpoints
+├── artifacts/               # Kernel screening and three-seed head ablation
 └── runs/                    # Generated results; excluded from Git by default
 ```
 
@@ -177,6 +189,30 @@ validation evaluation:
 ```powershell
 python train.py --config configs/main.json --output runs/validation --evaluation-split val
 ```
+
+## Controlled comparison: predict temperature or predict its change
+
+The next validation experiment holds kernels `[3,7,25]` fixed and compares
+`direct` with `residual` forecasts for all three fusion methods:
+
+```powershell
+python sweep.py --base-config configs/head-ablation-base.json --search configs/head-ablation-search.json --output runs/head-ablation
+```
+
+It runs 18 models: two forecast modes times three fusion rules times seeds
+101, 202, and 303. Both modes use a zero-initialized final linear layer, paired
+initial weights and batches, identical parameter counts per fusion, and the
+same 15-epoch limit and patience 4. Both can select epoch zero using validation
+MSE: direct initially predicts the training mean temperature, while residual
+initially predicts the latest observed temperature exactly. A residual model
+that retains epoch zero is persistence, not evidence of a learned improvement.
+
+This controls the effect of adding the last-value skip. Its direct arm differs
+from the first kernel search, which used random head initialization and did not
+select epoch zero; compare the two arms within this study when attributing the
+effect. Summary error bars are sample standard deviations across three seeds,
+not confidence intervals or significance tests. The study uses validation only.
+Older configs and checkpoint evaluation retain their original behavior.
 
 ## Final ETTh1 test comparison after settings are frozen
 

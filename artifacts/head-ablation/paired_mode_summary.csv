@@ -1,0 +1,4 @@
+fusion,mean_residual_minus_direct,sd_residual_minus_direct,seeds_residual_better
+attention,-8.787196280871418,0.43410341394324764,3
+average,-10.10700833854451,0.29552041576148425,3
+gating,-9.223010867331604,0.9258369450497799,3
