@@ -1,0 +1,175 @@
+"""Training, held-out evaluation, and portable experiment artifacts."""
+from copy import deepcopy
+import json
+from pathlib import Path
+import time
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import torch
+from torch.utils.data import DataLoader
+
+from .data import prepare, TARGET
+from .model import ForecastModel
+from .reproducibility import seed_everything, environment
+
+
+def save_json(path, obj):
+    Path(path).write_text(json.dumps(obj, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+
+
+def make_model(config, fusion):
+    return ForecastModel(channels=config["channels"], kernels=config["kernels"],
+                         horizon=config["horizon"], fusion=fusion)
+
+
+def predictions(model, dataset, batch_size, device):
+    predicted, actual = [], []
+    if model is not None:
+        model.eval()
+    with torch.no_grad():
+        for x, y in DataLoader(dataset, batch_size=batch_size, shuffle=False):
+            p = x[:, -1, TARGET:TARGET + 1].expand(-1, y.shape[1]) if model is None else model(x.to(device)).cpu()
+            predicted.append(p.numpy())
+            actual.append(y.numpy())
+    return np.concatenate(predicted), np.concatenate(actual)
+
+
+def original_units(array, scaling):
+    return array.astype(np.float64) * scaling["scale"][TARGET] + scaling["mean"][TARGET]
+
+
+def score(predicted, actual):
+    error = np.asarray(predicted, dtype=np.float64) - actual
+    return {"mse": float(np.mean(error ** 2)), "mae": float(np.mean(np.abs(error)))}
+
+
+def evaluate_model(model, dataset, config, scaling, device):
+    p, y = predictions(model, dataset, config["batch_size"], device)
+    p, y = original_units(p, scaling), original_units(y, scaling)
+    return score(p, y), p, y
+
+
+def train_one(sets, config, scaling, metadata, fusion, seed, destination, device):
+    seed_everything(seed)
+    model = make_model(config, fusion).to(device)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=config["learning_rate"],
+                                  weight_decay=config["weight_decay"])
+    loader = DataLoader(sets["train"], batch_size=config["batch_size"], shuffle=True,
+                        generator=torch.Generator().manual_seed(seed), num_workers=0)
+    best, wait, history, best_epoch = float("inf"), 0, [], 0
+    best_state = None
+    started = time.perf_counter()
+    for epoch in range(1, config["epochs"] + 1):
+        model.train()
+        total, count = 0., 0
+        for x, y in loader:
+            x, y = x.to(device), y.to(device)
+            optimizer.zero_grad(set_to_none=True)
+            loss = torch.nn.functional.mse_loss(model(x), y)
+            if not torch.isfinite(loss):
+                raise RuntimeError("Non-finite loss; inspect the data and learning rate.")
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.)
+            optimizer.step()
+            total += loss.item() * y.numel()
+            count += y.numel()
+        p, y = predictions(model, sets["val"], config["batch_size"], device)
+        val_mse = score(p, y)["mse"]
+        history.append({"epoch": epoch, "train_mse_scaled": total / count,
+                        "val_mse_scaled": val_mse})
+        if val_mse < best:
+            best, wait, best_epoch = val_mse, 0, epoch
+            best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+        else:
+            wait += 1
+            if wait >= config["patience"]:
+                break
+    train_seconds = time.perf_counter() - started
+    model.load_state_dict(best_state)
+    destination.mkdir(parents=True, exist_ok=False)
+    # Only tensor weights and primitive metadata: weights_only=True can load this.
+    torch.save({"state_dict": best_state, "config": config, "fusion": fusion,
+                "seed": seed, "scaling": scaling, "dataset": metadata,
+                "best_epoch": best_epoch}, destination / "checkpoint.pt")
+    pd.DataFrame(history).to_csv(destination / "history.csv", index=False)
+    metrics, p, y = evaluate_model(model, sets["test"], config, scaling, device)
+    metrics.update({"fusion": fusion, "seed": seed, "best_epoch": best_epoch,
+                    "val_mse_scaled": best, "train_seconds": train_seconds,
+                    "parameters": sum(v.numel() for v in model.parameters()),
+                    "test_windows": len(sets["test"])})
+    save_json(destination / "metrics.json", metrics)
+    np.savez_compressed(destination / "predictions.npz", prediction=p, target=y,
+                        origins=sets["test"].origins)
+    return metrics, p, y
+
+
+def validate_config(config):
+    for key in ["lookback", "horizon", "channels", "batch_size", "epochs", "patience"]:
+        if not isinstance(config[key], int) or config[key] < 1:
+            raise ValueError(f"{key} must be a positive integer")
+    if config["learning_rate"] <= 0 or config["weight_decay"] < 0:
+        raise ValueError("Invalid optimizer settings")
+    if not config["seeds"] or len(set(config["seeds"])) != len(config["seeds"]):
+        raise ValueError("Provide nonempty, unique seeds")
+    if not config["fusions"] or len(set(config["fusions"])) != len(config["fusions"]):
+        raise ValueError("Provide nonempty, unique fusions")
+    if set(config["fusions"]) - {"average", "gating", "attention"}:
+        raise ValueError("Unsupported fusion method")
+    if not config["kernels"] or any(not isinstance(k, int) or k < 1 for k in config["kernels"]):
+        raise ValueError("Kernels must be positive integers")
+
+
+def run_experiment(csv, config, output, device="cpu", label="ETTh1 experiment"):
+    config = deepcopy(config)
+    validate_config(config)
+    if device == "cuda" and not torch.cuda.is_available():
+        raise ValueError("CUDA requested but unavailable")
+    sets, scaling, metadata, _ = prepare(csv, config)
+    output = Path(output)
+    output.mkdir(parents=True, exist_ok=False)
+    save_json(output / "config.json", config)
+    save_json(output / "environment.json", environment())
+    save_json(output / "dataset.json", metadata)
+    save_json(output / "scaling.json", scaling)
+    save_json(output / "run.json", {"label": label, "device": device})
+    rows, first_forecasts = [], {}
+    persistence, p, truth = evaluate_model(None, sets["test"], config, scaling, device)
+    save_json(output / "persistence.json", persistence)
+    first_forecasts["persistence"] = p[0]
+    np.savez_compressed(output / "persistence_predictions.npz", prediction=p, target=truth,
+                        origins=sets["test"].origins)
+    for fusion in config["fusions"]:
+        for seed in config["seeds"]:
+            metrics, p, truth = train_one(sets, config, scaling, metadata, fusion, seed,
+                                          output / f"{fusion}_seed{seed}", device)
+            rows.append(metrics)
+            if seed == config["seeds"][0]:
+                first_forecasts[fusion] = p[0]
+            print(f"{fusion:9} seed={seed}: MSE={metrics['mse']:.6f}, "
+                  f"MAE={metrics['mae']:.6f}, params={metrics['parameters']}", flush=True)
+    results = pd.DataFrame(rows)
+    results.to_csv(output / "results.csv", index=False)
+    summary = results.groupby("fusion", sort=False).agg(
+        mse_mean=("mse", "mean"), mse_std=("mse", lambda x: x.std(ddof=1) if len(x)>1 else 0.),
+        mae_mean=("mae", "mean"), mae_std=("mae", lambda x: x.std(ddof=1) if len(x)>1 else 0.),
+        parameters=("parameters", "first"), runs=("seed", "count"))
+    summary.to_csv(output / "summary.csv")
+    fig, ax = plt.subplots(figsize=(9, 4))
+    hours = np.arange(1, config["horizon"] + 1)
+    ax.plot(hours, truth[0], color="black", linewidth=2.5, label="Observed OT")
+    for name, forecast in first_forecasts.items():
+        ax.plot(hours, forecast, label=name, linestyle="--" if name == "persistence" else "-")
+    ax.set(xlabel="Forecast lead (hours)", ylabel="Oil temperature (original units)",
+           title=f"{label}: first test window, seed {config['seeds'][0]}")
+    ax.legend(ncol=3)
+    ax.grid(alpha=.2)
+    fig.tight_layout()
+    fig.savefig(output / "forecast.png", dpi=160)
+    plt.close(fig)
+    print(f"Persistence: MSE={persistence['mse']:.6f}, MAE={persistence['mae']:.6f}")
+    print(f"Artifacts: {output.resolve()}")
+    return results

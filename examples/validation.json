@@ -1,0 +1,31 @@
+{
+  "unit_tests": {
+    "command": "python -m unittest discover -s tests -v",
+    "passed": 3
+  },
+  "default_demo_passed": true,
+  "ETTh1_checkpoint_rechecks": [
+    {
+      "method": "average",
+      "metrics": {
+        "mse": 48.428283974995985,
+        "mae": 6.516633051235584
+      }
+    },
+    {
+      "method": "gating",
+      "metrics": {
+        "mse": 35.7037823292574,
+        "mae": 5.468669461294215
+      }
+    },
+    {
+      "method": "attention",
+      "metrics": {
+        "mse": 37.29465838912279,
+        "mae": 5.711979700447699
+      }
+    }
+  ],
+  "note": "Two-epoch smoke test only; not final research results."
+}

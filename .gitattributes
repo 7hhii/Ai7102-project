@@ -1,0 +1,6 @@
+* text=auto eol=lf
+# Preserve exact sample input bytes: checkpoint evaluation verifies SHA-256.
+*.csv -text
+*.pt binary
+*.npz binary
+*.png binary
