@@ -1,0 +1,237 @@
+# Self-attention across temporal kernel sizes
+
+AI7102 project starter for multi-step transformer oil-temperature forecasting.
+The research question is whether **self-attention across convolution kernel
+widths** improves forecasts enough to justify its extra parameters, compared
+with fixed averaging and input-dependent gating.
+
+**Status:** runnable implementation and offline demo. Full ETTh1 experiments,
+analysis, and the final course report remain to be completed. Synthetic demo
+scores must not be presented as ETTh1 results.
+
+The supplied `examples/` contains an executed demo, small pretrained **synthetic**
+checkpoints, and evidence of an ETTh1 smoke run. The demo, three scientific
+checks, and checkpoint re-evaluation have been verified on Windows CPU.
+
+## What the model does
+
+The input is the previous 96 hours of six load features and observed oil
+temperature (`OT`). Parallel causal 1D convolutions with widths 3, 7, and 25
+produce features `[batch, time, kernel, channel]`. Three variants share the same
+convolution bank design, normalization, pooling, and direct 24-hour forecast head:
+
+1. `average`: mean over kernel features.
+2. `gating`: summed branch context produces per-channel softmax weights over
+   kernels. This is inspired by SKNet, not a reproduction of its image model.
+3. `attention`: single-head scaled dot-product attention over the **kernel**
+   dimension at each historical timestep, an output projection and residual,
+   then mean over kernels. It does not attend across timesteps.
+
+Layer normalization and mean pooling over historical timesteps feed a linear
+multi-step prediction head. No future exogenous measurements are used. A
+last-observed-temperature persistence baseline provides a simple reference.
+The attention residual is part of this initial variant; the study compares
+complete fusion modules rather than isolating the attention operator alone.
+
+## Files and folders
+
+```text
+.
+├── README.md                 # Setup, protocol, evaluation, submission
+├── requirements.txt          # Pinned direct software dependencies
+├── requirements-lock.txt     # Exact tested CPU environment (generated after validation)
+├── demo.py                   # Offline end-to-end synthetic example
+├── download_data.py          # Pinned ETTh1 download and provenance record
+├── train.py                  # Full paired-seed comparison
+├── evaluate.py               # Re-evaluate a saved checkpoint without training
+├── configs/                  # Main settings and separate two-epoch smoke config
+├── data/README.md            # Local data location; raw data is ignored by Git
+├── tka/
+│   ├── data.py               # Schema checks, splits, scaling, rolling windows
+│   ├── model.py              # Shared convolutions and three fusion modules
+│   ├── experiment.py         # Training, selection, metrics, checkpoints, plots
+│   └── reproducibility.py    # Seeds, deterministic settings, environment record
+├── tests/test_pipeline.py    # Leakage, dimensions, gradients, repeatability
+├── docs/experiment-plan.md   # Experiments and report preparation
+├── docs/submission-checklist.md
+├── examples/                # Verified demo output and validation evidence
+└── runs/                    # Generated results; excluded from Git by default
+```
+
+## Setup
+
+Use Python **3.12** (tested on Windows CPU), Git, and a terminal opened at this
+repository's root. A GPU is optional. The demo needs no network after setup.
+
+```powershell
+git clone https://github.com/7hhii/Ai7102-project.git
+cd Ai7102-project
+python -m venv .venv
+```
+
+Activate the environment in Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+If your local PowerShell policy blocks activation, use
+`.\.venv\Scripts\python.exe` instead of `python` in subsequent commands.
+For macOS/Linux, activate with `source .venv/bin/activate`.
+
+Install CPU PyTorch first, then the other dependencies:
+
+```powershell
+python -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+python -m pip install -r requirements.txt
+```
+
+For the exact tested CPU environment on Python 3.12, use
+`python -m pip install -r requirements-lock.txt --extra-index-url https://download.pytorch.org/whl/cpu`
+instead of the two install commands. The lock includes transitive packages;
+platform-specific wheel availability can vary. For CUDA use an appropriate
+PyTorch 2.5.1 build for your installed driver; record the resulting environment.
+
+## Run the demo (no edits or external data needed)
+
+```powershell
+python demo.py
+```
+
+This generates 480 synthetic hourly observations, trains each of the three
+variants for three epochs on CPU, selects by validation MSE, evaluates held-out
+data, prints MSE/MAE and parameter counts, and saves a visible `forecast.png`.
+Each invocation creates a fresh `runs/demo-*` folder, so it can be rerun without
+editing or removing outputs. To choose the destination:
+
+```powershell
+python demo.py --output runs/my-demo
+```
+
+Explicit output directories must not already exist. This prevents accidental
+mixing or overwriting of experiments. Demo results are pipeline checks only.
+
+## Dataset access
+
+Use the authors' [ETDataset repository](https://github.com/zhouhaoyi/ETDataset).
+ETTh1 contains 17,420 hourly rows, six load variables, `OT`, and a date column.
+The downloader uses upstream revision
+`1d16c8f4f943005d613b5bc962e9eeb06058cf07` and validates the schema, hourly
+timestamps, finite values, and row count:
+
+```powershell
+python download_data.py
+```
+
+It writes `data/ETTh1.csv` and `data/ETTh1.source.json` with the source URL and
+SHA-256 digest. Alternatively download `ETT-small/ETTh1.csv` from that exact
+revision and place it at `data/ETTh1.csv`. Do not modify or reshuffle the CSV.
+No login or API key is required for dataset download. Cite Informer and retain
+upstream attribution and license terms if redistributing data. This starter
+does not commit the dataset.
+
+Verified ETTh1 SHA-256:
+`f18de3ad269cef59bb07b5438d79bb3042d3be49bdeecf01c1cd6d29695ee066`.
+The downloader rejects files whose bytes do not match this digest.
+
+## Train the ETTh1 comparison
+
+```powershell
+python train.py --config configs/main.json --data data/ETTh1.csv --output runs/main
+```
+
+The default runs three seeds (11, 22, 33) for each fusion variant: nine training
+runs with the same settings and epoch budget. Training is at most 30 epochs per
+run, with patience 5. Set `--device cuda` to use a compatible GPU; CPU is the
+default. Runtime depends on hardware; the full study has not been benchmarked.
+
+For a short ETTh1 pipeline check before the full experiment:
+
+```powershell
+python train.py --config configs/smoke.json --output runs/ett-smoke --label "ETTh1 smoke test - not final research results"
+```
+
+This uses two epochs and one seed per variant. It is not the final comparison.
+
+The initial protocol follows Informer's 30-day-month split convention:
+
+| Split | Target row interval (zero-based, end exclusive) |
+| --- | --- |
+| Training | `[0, 8640)` |
+| Validation | `[8640, 11520)` |
+| Test | `[11520, 14400)` |
+| Unused tail | `[14400, 17420)` |
+
+This deliberately uses 20 nominal months, not all rows. It is an explicit
+initial implementation choice because the proposal specifies chronology but
+does not fix ratios. `split: "ratio"` instead uses 60/20/20 over all rows;
+do not combine scores from the two protocols. The demo uses the ratio split.
+Historical context may precede a split boundary, but every forecast target
+window stays entirely inside its own split. Test evaluation uses rolling
+origins: observed past test values are available at later forecast origins.
+
+The feature scaler is fit on training rows only. Models minimize scaled MSE
+using AdamW and gradient clipping. Validation MSE selects the best epoch; the
+test set is evaluated only after selection. Test MSE and MAE are computed after
+inverse scaling, averaged over all forecast origins and all 24 leads. Overlapping
+targets contribute at multiple leads; this is not a single forecast of the
+entire test sequence. No hyperparameter search is included yet.
+
+## Outputs and reproduction
+
+Each experiment saves configuration, dataset hash and split boundaries, scaler,
+environment versions, per-run training histories, best checkpoints, prediction
+arrays, per-seed metrics, a mean/sample-standard-deviation summary, persistence
+metrics, and a first-window forecast plot. Checkpoint selection uses validation
+data. A plot of one forecast is illustrative; use aggregate test metrics for
+comparison. Parameter counts differ by fusion module and are reported explicitly.
+
+Evaluate a checkpoint without training:
+
+```powershell
+python evaluate.py --checkpoint runs/main/attention_seed11/checkpoint.pt --data data/ETTh1.csv --output runs/main/rechecked.json
+```
+
+For a demo checkpoint, use its generated `synthetic.csv` as `--data`. Evaluation
+checks the exact data hash and uses the saved scaling and configuration. Keep
+the checkpoint, configuration, dataset digest, and environment for **each run
+cited in the report**, including baselines. To include report artifacts in Git,
+copy them from ignored `runs/` into a tracked `artifacts/` directory and update
+this README with their actual evaluation commands. For large files, use Git LFS
+or a private checkpoint download location accessible to graders. No full-study
+pretrained checkpoint or final result is claimed in this starter.
+
+Python, NumPy, PyTorch, CUDA, and data-loader randomness are seeded. Deterministic
+algorithms are required and the loader has zero worker processes. CPU threads
+are fixed to one. As explained in [PyTorch's reproducibility guidance](https://docs.pytorch.org/docs/stable/notes/randomness.html),
+exact results can still vary across platforms, devices, or library versions.
+Use the recorded environment and the same device for closest reproduction.
+Training times are descriptive and are not deterministic outputs.
+
+Run the scientific checks:
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+## Attribution and existing code
+
+This starter is a new implementation; it is not a fork of Informer or SKNet.
+No existing model repository was modified. ETDataset supplies the data only.
+The split convention follows the [Informer loader](https://github.com/zhouhaoyi/Informer2020/blob/main/data/data_loader.py).
+The gate is a small temporal adaptation inspired by
+[Selective Kernel Networks](https://openaccess.thecvf.com/content_CVPR_2019/html/Li_Selective_Kernel_Networks_CVPR_2019_paper.html).
+Attention follows scaled dot-product attention from
+[Attention Is All You Need](https://arxiv.org/abs/1706.03762).
+The implementation choices here include causal temporal branches, kernel-axis
+attention with a residual, temporal mean pooling, and a direct forecasting head.
+Document any later borrowed code, its license, source revision, and exact changes.
+
+## Course submission
+
+Keep the repository private. Give the instructor and **all** TAs repository
+access at least **24 hours before the Week 7 deadline**, confirm they can clone
+it, then submit the repository URL through Moodle. The exact deadline and
+grader usernames were not provided; verify them from the course.
+Use `docs/submission-checklist.md` before submission. This starter does not
+invite collaborators or submit Moodle on your behalf.
