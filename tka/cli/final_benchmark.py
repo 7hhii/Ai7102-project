@@ -10,7 +10,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from evaluate import evaluate_checkpoint
+from tka.cli.evaluate import evaluate_checkpoint
 from tka.experiment import run_experiment, save_json, score, validate_config
 from tka.linear import evaluate_linear
 from tka.reproducibility import environment
@@ -56,15 +56,15 @@ def run_final(csv, config_path, validation, output, device="cpu", code_revision=
                 "dataset_sha256": linear_meta["dataset"]["sha256"],
                 "code_revision": code_revision or environment()["git_commit"],
                 "reporting_seeds": config["seeds"], "tuning_seeds": screening["seeds"],
-                "prior_test_exposure": "Initial two-epoch starter smoke run printed test metrics",
+                "prior_test_exposure": "Initial two-epoch smoke run printed test metrics",
                 "test_used_for_further_tuning": False}
     save_json(output / "protocol.json", protocol)
-    root = Path(__file__).resolve().parent
-    sources = [*root.glob("*.py"), *root.glob("tka/*.py"), *root.glob("tests/*.py"),
+    root = Path(__file__).resolve().parents[2]
+    sources = [*root.glob("*.py"), *root.glob("tka/**/*.py"), *root.glob("tests/*.py"),
                *root.glob("configs/*.json"), root / "requirements.txt", root / "requirements-lock.txt"]
     save_json(output / "source_manifest.json", {
         str(path.relative_to(root)).replace("\\", "/"): digest(path) for path in sorted(sources)})
-    print("Frozen protocol saved. Starting test comparison; no subsequent tuning in this run.", flush=True)
+    print("Protocol saved; starting test comparison.", flush=True)
     results = run_experiment(csv, config, output / "neural", device,
                              label="Frozen ETTh1 test comparison", evaluation_split="test")
     linear = evaluate_linear(model_folder, csv, split="test")
@@ -124,7 +124,7 @@ def run_final(csv, config_path, validation, output, device="cpu", code_revision=
         ax.set(ylabel=f"Test {metric.upper()} ({units})")
         ax.tick_params(axis="x", rotation=25)
         ax.grid(axis="y", alpha=.2)
-    fig.suptitle("Frozen ETTh1 test comparison: neural means and sample SD over three seeds")
+    fig.suptitle("Frozen ETTh1 test comparison: neural means and sample SD")
     fig.tight_layout()
     fig.savefig(output / "test_comparison.png", dpi=160)
     plt.close(fig)
@@ -134,21 +134,20 @@ def run_final(csv, config_path, validation, output, device="cpu", code_revision=
         mae = f"{row.mae_mean:.4f}" + (f" +/- {row.mae_sd:.4f}" if pd.notna(row.mae_sd) else "")
         rows.append(f"| {row.method} | {mse} | {mae} | {int(row.parameters)} | "
                     f"{row.mse_reduction_vs_persistence_percent:.2f}% |")
-    grid_note = ("The Ridge alpha grid ended at its selected upper boundary; it is a limited tuned "
-                 "baseline, not a claim of exhaustive linear-model optimization."
+    grid_note = ("Ridge's selected alpha is the grid's upper boundary."
                  if linear_meta["alpha"] == trials.alpha.max() else
-                 "The Ridge alpha search used a limited prespecified grid, not exhaustive optimization.")
-    report = f"""# Frozen ETTh1 test comparison
+                 "Ridge used a limited validation-selected alpha grid.")
+    report = f"""# Frozen test comparison
 
-The shared configuration was fixed using validation evidence before this test
-benchmark. All three fusion methods use the same residual mean-plus-latest head,
-kernels 3/7/25, history 96, horizon 24, width 16, AdamW learning rate 0.001,
-batch size 64, weight decay 0.0001, up to 30 epochs, patience 5, zero-head
-initialization and validation selection including epoch zero. Reporting seeds
-11/22/33 differ from tuning seeds 101/202/303. The linear model was not refit:
-its alpha {linear_meta['alpha']:g} and coefficients were selected using validation.
+`protocol.json` records the validation-selected architecture, budgets, seeds,
+and data/model hashes before test evaluation. Ridge alpha {linear_meta['alpha']:g}
+and coefficients were selected on validation and evaluated without refitting.
 
-## Test results
+## Results
+
+Errors use original units. Neural values are mean +/- sample SD over reporting
+seeds; deterministic baselines have no training-seed SD. Negative reductions
+indicate higher MSE than persistence.
 
 | Method | MSE mean +/- sample SD | MAE mean +/- sample SD | Parameters | MSE reduction vs persistence |
 | --- | ---: | ---: | ---: | ---: |
@@ -156,55 +155,32 @@ its alpha {linear_meta['alpha']:g} and coefficients were selected using validati
 
 ![Test comparison](test_comparison.png)
 
-Baseline scores are deterministic; no training-seed SD is assigned to them.
-Neural SD reflects only three training runs, not uncertainty over independent
-datasets. Negative reductions mean worse MSE than persistence. Use
-`paired_test_differences.csv` for attention-minus-average and attention-minus-
-gating comparisons on matching seeds; negative differences favor attention.
-Parameter counts and modest seed counts should inform the interpretation.
-No statistical significance is claimed from these summaries.
+Metrics average forecast origins and leads after inverse scaling. Data and
+split boundaries are in `neural/dataset.json`. Scaling uses training rows only;
+observed history is available at each origin, with no future inputs.
+Paired MSE differences are in `paired_test_differences.csv` (negative favors
+attention); per-lead errors are in `neural_per_lead_metrics.csv`.
 
-Test targets are rows [11520,14400), with 2,857 rolling windows and 24 leads
-equally weighted after inverse scaling. Historical observed values are available
-at each forecast origin; no future loads or temperatures enter the inputs.
-Normalization is fit on training rows [0,8640) only. Validation [8640,11520)
-selects epochs. The unused final 3,020 rows are not part of this protocol.
+## Limitations
 
-## Transparency and limits
-
-The original two-epoch smoke test printed test scores before the subsequent
-validation studies; the test period was not completely unseen. Later kernel,
-head and alpha choices used validation only. `protocol.json` was saved before
-this benchmark's first test prediction. No hyperparameters are changed in
-response to these final test results. This is one dataset and one horizon,
-with repeated use of one validation period and limited search budgets.
+The study uses one dataset, one horizon, repeated validation, and limited seeds
+and search budgets. Seed SD does not establish statistical significance.
+An earlier two-epoch smoke run exposed test scores; subsequent choices used
+validation only. No further tuning used this benchmark's test results.
 {grid_note}
 
 ## Reproduction
 
-After setup and dataset download, evaluate without training:
+Evaluate saved models from the repository root:
 
-```powershell
-python evaluate.py --checkpoint artifacts/final-test/neural/attention_seed11/checkpoint.pt --data data/ETTh1.csv --split test
-python linear_baseline.py evaluate --model artifacts/temporal-diagnostics/linear --data data/ETTh1.csv --split test
+```bash
+python -m tka.cli.evaluate --checkpoint "{output.as_posix()}/neural/{config['fusions'][0]}_seed{config['seeds'][0]}/checkpoint.pt" --data "{Path(csv).as_posix()}" --split test
+python -m tka.cli.linear_baseline evaluate --model "{model_folder.as_posix()}" --data "{Path(csv).as_posix()}" --split test
 ```
 
-Replace method and seed to check the other eight neural models. All nine
-checkpoints, their stored prediction arrays, and the linear test metrics were
-independently re-evaluated and reproduced exactly; see `verification.json`.
-Configs, seed-level results, validation/training histories, best epochs, data
-hashes, scalers, environments, and source-file hashes are supplied. The neural
-per-lead table contains all 24 lead errors for every seed and fusion method.
-The selected linear coefficient files remain in the diagnostic artifact folder.
-
-To retrain the complete frozen comparison in the recorded CPU environment:
-
-```powershell
-python final_benchmark.py --output runs/final-test-reproduction
-```
-
-Review the validation study and `configs/final-frozen.json` for configuration
-selection. Training times and platform metadata can differ across machines.
+`verification.json` records exact checkpoint, prediction-array, and Ridge checks.
+Configurations, histories, scalers, environments, and source hashes are included.
+Run `python -m tka.cli.final_benchmark --help` for retraining options.
 """
     (output / "README.md").write_text(report, encoding="utf-8")
     print(comparison.to_string(index=False))

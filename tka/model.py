@@ -24,8 +24,7 @@ class ForecastModel(nn.Module):
         self.temporal_pooling = temporal_pooling
         self.branches = nn.ModuleList([nn.Conv1d(features, channels, k) for k in kernels])
         if fusion == "gating":
-            # SK-inspired: summed branch context -> per-channel kernel weights.
-            # This is a lightweight temporal adaptation, not an exact SKNet replica.
+            # SK-inspired per-channel softmax weights over kernels.
             self.gate = nn.Sequential(nn.Linear(channels, channels), nn.GELU(),
                                       nn.Linear(channels, len(kernels) * channels))
         if fusion == "attention":
@@ -34,7 +33,7 @@ class ForecastModel(nn.Module):
         self.norm = nn.LayerNorm(channels)
         self.head = nn.Linear(channels * (2 if temporal_pooling == "mean_last" else 1), horizon)
         if zero_init_head:
-            # Start residual forecasts at persistence; support matched zero-head controls.
+            # A zero residual head starts at persistence.
             nn.init.zeros_(self.head.weight)
             nn.init.zeros_(self.head.bias)
 
@@ -63,7 +62,6 @@ class ForecastModel(nn.Module):
         x = x.transpose(1, 2)
         z = torch.stack([F.gelu(conv(F.pad(x, (width - 1, 0)))).transpose(1, 2)
                          for conv, width in zip(self.branches, self.kernels)], dim=2)
-        # Pool historical fused features to use the entire context for direct H-step output.
         fused = self.pool_features(self.norm(self.fuse(z)))
         output = self.head(fused)
         if self.forecast_mode == "residual":

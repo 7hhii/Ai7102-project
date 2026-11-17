@@ -18,7 +18,7 @@ def evaluate_checkpoint(checkpoint, csv, device="cpu", split=None):
         raise ValueError("Evaluation split must be val or test")
     sets, scaling, metadata, _ = prepare(csv, config, scaling=saved["scaling"])
     if metadata != saved["dataset"]:
-        # JSON roundtrips are not involved: bounds are tuples in both paths.
+        # Tensor checkpoints retain tuple-valued split bounds.
         raise ValueError("Dataset contents, schema, or split differ from the checkpoint.")
     model = make_model(config, saved["fusion"]).to(device)
     model.load_state_dict(saved["state_dict"])

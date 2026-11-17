@@ -58,7 +58,7 @@ def main():
     pd.DataFrame(biases).to_csv(output / "test_prediction_bias.csv", index=False)
     print(pd.DataFrame(rows).to_string(index=False))
     print(pd.DataFrame(biases).to_string(index=False))
-    print("Descriptive analysis only; no training, selection, or test-based tuning performed.")
+    print(f"Descriptive analysis: {output.resolve()}")
 
 
 if __name__ == "__main__":

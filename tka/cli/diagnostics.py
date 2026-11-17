@@ -10,7 +10,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from evaluate import evaluate_checkpoint
+from tka.cli.evaluate import evaluate_checkpoint
 from tka.experiment import run_experiment, save_json, score, validate_config
 from tka.linear import evaluate_linear, fit_linear
 
@@ -57,8 +57,8 @@ def run_diagnostics(csv, definition, output, device="cpu"):
     output.mkdir(parents=True, exist_ok=False)
     save_json(output / "study.json", definition)
     save_json(output / "resolved_neural_config.json", config)
-    root = Path(__file__).resolve().parent
-    sources = [*root.glob("*.py"), *root.glob("tka/*.py"), *root.glob("tests/*.py"),
+    root = Path(__file__).resolve().parents[2]
+    sources = [*root.glob("*.py"), *root.glob("tka/**/*.py"), *root.glob("tests/*.py"),
                *root.glob("configs/*.json"), root / "requirements.txt", root / "requirements-lock.txt"]
     save_json(output / "source_manifest.json", {
         str(path.relative_to(root)).replace("\\", "/"):
@@ -111,7 +111,7 @@ def run_diagnostics(csv, definition, output, device="cpu"):
     ax.axhline(baseline["mse"], color="black", linestyle="--", label="Persistence")
     ax.axhline(linear["mse"], color="purple", linestyle=":", label="Selected linear Ridge")
     ax.set(xticks=x, xticklabels=methods, ylabel="Validation MSE (original units squared)",
-           title="ETTh1 recent-feature head diagnostic: three seeds")
+           title="ETTh1 recent-feature head diagnostic")
     ax.legend(loc="upper center", bbox_to_anchor=(.5, -.12), ncol=2)
     ax.grid(axis="y", alpha=.2)
     fig.tight_layout()
@@ -125,86 +125,58 @@ def run_diagnostics(csv, definition, output, device="cpu"):
                     f"{int(row.epoch_zero_selections)}/{int(row.seeds)} |")
     trained = int((neural.best_epoch > 0).sum())
     better = int((neural.mse < baseline["mse"] - 1e-10).sum())
-    report = f"""# Recent-feature head and linear baseline diagnostic
+    report = f"""# Recent-feature head and Ridge diagnostic
 
-Validation only: nine new neural runs, nine verified reused controls, and a
-deterministic Ridge baseline selected from five regularization values.
-All use 96-hour history, the same seven features, 24-hour forecasts, the same
-train-only scaling and ETT split, and 2,857 rolling validation windows.
+Validation comparison: {len(neural)} new neural runs and {len(controls)} reused
+controls. Settings are in `resolved_neural_config.json`; data, scaling, and
+environment records are under `mean_last/` and `linear/`.
 
 ## Results
 
-Neural values are mean +/- sample standard deviation across seeds 101/202/303.
+Neural values are mean +/- sample SD across the configured seeds, in original units.
 
 | Pooling | Fusion | Validation MSE | Validation MAE | Parameters | Epoch zero retained |
 | --- | --- | ---: | ---: | ---: | ---: |
 {chr(10).join(rows)}
 
-Persistence: **MSE {baseline['mse']:.4f}; MAE {baseline['mae']:.4f}**.
-Selected linear Ridge: **MSE {linear['mse']:.4f}; MAE {linear['mae']:.4f}**,
-alpha {linear['alpha']:g}, {linear['parameters']} coefficients/intercepts.
-The linear model is deterministic; training-seed variability is not applicable.
-All alpha trials are in `linear/alpha_search.csv`.
+Persistence: MSE {baseline['mse']:.4f}, MAE {baseline['mae']:.4f}.
+Ridge: MSE {linear['mse']:.4f}, MAE {linear['mae']:.4f}, alpha {linear['alpha']:g},
+{linear['parameters']} coefficients/intercepts. Alpha trials: `linear/alpha_search.csv`.
 
 ![Comparison](comparison.png)
 
+{trained}/{len(neural)} neural runs retained learned corrections;
+{better}/{len(neural)} beat persistence. Selected epochs are in `neural_results.csv`;
+matched-seed changes are in `paired_head_differences.csv` (negative favors the new head).
+
 ## Controls and limitations
 
-The new head concatenates the historical mean of fused features with the most
-recent fused feature vector. It adds 384 weights to each neural model; this
-comparison changes available information and capacity together. It does not
-isolate information retention at an equal parameter count. Convolution widths
-3/7/25, channels 16, training settings, residual output, zero-head initialization,
-epoch-zero selection, maximum 15 epochs and patience 4 are fixed.
+Mean-plus-latest pooling adds {config['channels'] * config['horizon']} weights,
+changing information and capacity together. Mean-pooled controls come from
+`{definition['control_directory']}`, source commit `{definition['control_source_commit']}`.
+Shared settings, device, and checkpoint metrics were checked before reuse.
+Ridge fits changes from flattened historical inputs using training windows
+only and selects alpha by validation MSE; its parameter count differs.
 
-The mean-pooled controls are reused from `artifacts/head-ablation/residual`
-(source commit `{definition['control_source_commit']}`). Shared configurations
-and device match exactly and all nine checkpoints were re-evaluated before
-reuse. The last study's direct-temperature controls are not used here.
-Body initialization is unchanged by the new head; temporal pooling defaults to
-the old mean for legacy checkpoints.
+Seed SD describes training variability, not uncertainty over new datasets.
+One validation period was reused. An earlier smoke run exposed test scores;
+this diagnostic evaluates validation only. Epoch-zero residual models are persistence.
 
-The linear model fits regularized changes from the latest temperature using
-all 96 x 7 historical inputs flattened in time-major order. It fits training
-windows only and selects alpha from the prespecified grid using validation MSE.
-It uses float64 Cholesky solves with one BLAS thread, saves numeric coefficients,
-and uses the same target scaling and rolling-origin metric definition as the
-neural models. Its parameter count differs from the neural models.
+## Reproduction
 
-Of the nine new neural runs, {trained} retained trained checkpoints and {better}
-beat persistence on validation MSE. Read `neural_results.csv` for each selected
-epoch and `paired_head_differences.csv` for matched-seed changes. Negative paired
-differences favor the new head. Three seeds and repeated use of one validation
-period do not establish statistical significance or final generalization.
-Report attention's result alongside averaging, gating, and both baselines even
-when another method is better. Epoch-zero predictions are persistence, not
-learned gains. The earlier starter smoke run exposed test scores; this study
-performs no test evaluation.
+Evaluate saved models from the repository root:
 
-## Reproduce
-
-After the root README setup and dataset download:
-
-```powershell
-python diagnostics.py --output runs/temporal-diagnostics-reproduction
+```bash
+python -m tka.cli.evaluate --checkpoint "{output.as_posix()}/mean_last/{config['fusions'][0]}_seed{config['seeds'][0]}/checkpoint.pt" --data "{Path(csv).as_posix()}" --split val
+python -m tka.cli.linear_baseline evaluate --model "{output.as_posix()}/linear" --data "{Path(csv).as_posix()}" --split val
 ```
 
-Evaluate an archived new-head model without training:
-
-```powershell
-python evaluate.py --checkpoint artifacts/temporal-diagnostics/mean_last/attention_seed101/checkpoint.pt --data data/ETTh1.csv --split val
-python linear_baseline.py evaluate --model artifacts/temporal-diagnostics/linear --data data/ETTh1.csv --split val
-```
-
-Replace method and seed for the other new models. Reused controls remain in
-their original artifact directory. `verification.json` records exact checkpoint,
-prediction-array, and linear-coefficient rechecks. Configurations, histories,
-predictions, scaler, dataset digest, source hashes, and environments are saved.
-The study has not selected or evaluated a final test model.
+Run `python -m tka.cli.diagnostics --help` for retraining options.
+`verification.json` records exact checkpoint, prediction-array, and Ridge checks.
 """
     (output / "README.md").write_text(report, encoding="utf-8")
     print(summary.to_string())
-    print(f"Trained corrections retained: {trained}/9; MSE better than persistence: {better}/9")
+    print(f"Learned corrections: {trained}/{len(neural)}; better than persistence: {better}/{len(neural)}")
     print("All checkpoint and linear coefficient rechecks passed. Test set not evaluated.")
     return summary, linear
 

@@ -69,7 +69,7 @@ def train_one(sets, config, scaling, metadata, fusion, seed, destination, device
     started = time.perf_counter()
     initial_val_mse = None
     if config.get("select_initial_checkpoint", False):
-        # Permit the epoch-zero reference for both arms of the controlled study.
+        # Include epoch zero in validation selection.
         p, y = predictions(model, sets["val"], config["batch_size"], device)
         initial_val_mse = score(p, y)["mse"]
         best = initial_val_mse

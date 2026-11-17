@@ -1,13 +1,12 @@
-# Recent-feature head and linear baseline diagnostic
+# Recent-feature head and Ridge diagnostic
 
-Validation only: nine new neural runs, nine verified reused controls, and a
-deterministic Ridge baseline selected from five regularization values.
-All use 96-hour history, the same seven features, 24-hour forecasts, the same
-train-only scaling and ETT split, and 2,857 rolling validation windows.
+Validation comparison of nine new neural runs, nine reused controls, and a
+deterministic Ridge baseline. All use 96-hour history, seven features, 24-hour
+forecasts, training-only scaling, and 2,857 rolling validation windows.
 
 ## Results
 
-Neural values are mean +/- sample standard deviation across seeds 101/202/303.
+Neural values are mean ± sample SD over seeds 101/202/303, in original units.
 
 | Pooling | Fusion | Validation MSE | Validation MAE | Parameters | Epoch zero retained |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -18,64 +17,41 @@ Neural values are mean +/- sample standard deviation across seeds 101/202/303.
 | mean_last | gating | 5.3966 +/- 0.1563 | 1.7149 +/- 0.0402 | 5880 | 0/3 |
 | mean_last | attention | 5.3046 +/- 0.0597 | 1.6977 +/- 0.0169 | 5880 | 0/3 |
 
-Persistence: **MSE 5.8611; MAE 1.7930**.
-Selected linear Ridge: **MSE 5.5012; MAE 1.7033**,
-alpha 1000, 16152 coefficients/intercepts.
-The linear model is deterministic; training-seed variability is not applicable.
-All alpha trials are in `linear/alpha_search.csv`.
+Persistence: **MSE 5.8611; MAE 1.7930**. Selected Ridge: **MSE 5.5012;
+MAE 1.7033**, alpha 1000, 16,152 coefficients/intercepts. Ridge is deterministic;
+alpha trials are in `linear/alpha_search.csv`.
 
 ![Comparison](comparison.png)
 
+All nine new neural models retained learned corrections and beat persistence
+on validation MSE. Selected epochs are in `neural_results.csv`; matched-seed
+changes are in `paired_head_differences.csv`, where negative favors the new head.
+
 ## Controls and limitations
 
-The new head concatenates the historical mean of fused features with the most
-recent fused feature vector. It adds 384 weights to each neural model; this
-comparison changes available information and capacity together. It does not
-isolate information retention at an equal parameter count. Convolution widths
-3/7/25, channels 16, training settings, residual output, zero-head initialization,
-epoch-zero selection, maximum 15 epochs and patience 4 are fixed.
+Mean-plus-latest pooling adds 384 weights, changing both retained information
+and capacity. Kernels 3/7/25, width 16, residual output, zero-head initialization,
+epoch-zero selection, the 15-epoch limit, and patience 4 match the controls.
+The mean-pooled controls come from `../head-ablation/residual/`, source commit
+`0c3c612017742fd074900eb1c77ea7aa82e24d40`. Configurations and device match;
+all nine control checkpoints were re-evaluated before reuse.
 
-The mean-pooled controls are reused from `artifacts/head-ablation/residual`
-(source commit `0c3c612017742fd074900eb1c77ea7aa82e24d40`). Shared configurations
-and device match exactly and all nine checkpoints were re-evaluated before
-reuse. The last study's direct-temperature controls are not used here.
-Body initialization is unchanged by the new head; temporal pooling defaults to
-the old mean for legacy checkpoints.
+Ridge fits future changes from flattened historical inputs, using training
+windows only, float64 Cholesky solves, and one BLAS thread. Validation selects
+alpha from `[0.1, 1, 10, 100, 1000]`; parameter counts differ from the neural
+models. This study evaluated validation only. Three seeds, repeated validation,
+and prior smoke-test exposure limit generalization claims. The
+[final test report](../final-test/README.md) contains the subsequent test results.
 
-The linear model fits regularized changes from the latest temperature using
-all 96 x 7 historical inputs flattened in time-major order. It fits training
-windows only and selects alpha from the prespecified grid using validation MSE.
-It uses float64 Cholesky solves with one BLAS thread, saves numeric coefficients,
-and uses the same target scaling and rolling-origin metric definition as the
-neural models. Its parameter count differs from the neural models.
+## Reproduction
 
-Of the nine new neural runs, 9 retained trained checkpoints and 9
-beat persistence on validation MSE. Read `neural_results.csv` for each selected
-epoch and `paired_head_differences.csv` for matched-seed changes. Negative paired
-differences favor the new head. Three seeds and repeated use of one validation
-period do not establish statistical significance or final generalization.
-Report attention's result alongside averaging, gating, and both baselines even
-when another method is better. Epoch-zero predictions are persistence, not
-learned gains. The earlier starter smoke run exposed test scores; this study
-performs no test evaluation.
-
-## Reproduce
-
-After the root README setup and dataset download:
-
-```powershell
-python diagnostics.py --output runs/temporal-diagnostics-reproduction
+```bash
+python -m tka.cli.diagnostics --output runs/temporal-diagnostics-reproduction
+python -m tka.cli.evaluate --checkpoint artifacts/temporal-diagnostics/mean_last/attention_seed101/checkpoint.pt --data data/ETTh1.csv --split val
+python -m tka.cli.linear_baseline evaluate --model artifacts/temporal-diagnostics/linear --data data/ETTh1.csv --split val
 ```
 
-Evaluate an archived new-head model without training:
-
-```powershell
-python evaluate.py --checkpoint artifacts/temporal-diagnostics/mean_last/attention_seed101/checkpoint.pt --data data/ETTh1.csv --split val
-python linear_baseline.py evaluate --model artifacts/temporal-diagnostics/linear --data data/ETTh1.csv --split val
-```
-
-Replace method and seed for the other new models. Reused controls remain in
-their original artifact directory. `verification.json` records exact checkpoint,
-prediction-array, and linear-coefficient rechecks. Configurations, histories,
-predictions, scaler, dataset digest, source hashes, and environments are saved.
-The study has not selected or evaluated a final test model.
+[verification.json](verification.json) records exact neural checkpoint,
+prediction-array, and Ridge coefficient checks. Reused controls remain in the
+head-ablation directory. Configurations, histories, predictions, scaler, data
+digest, source hashes, and environments are saved with the study.

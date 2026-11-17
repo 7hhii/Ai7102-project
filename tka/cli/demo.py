@@ -25,9 +25,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, help="New output directory; default creates a unique runs/demo-* directory")
     parser.add_argument("--original", action="store_true",
-                        help="Reproduce the original direct mean-head starter demo")
+                        help="Use direct forecasts with temporal mean pooling")
     args = parser.parse_args()
-    # Run-relative paths let the demo work without editing it, even on repeat runs.
     Path("runs").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="tka-input-") as temporary:
         csv = Path(temporary) / "synthetic.csv"
@@ -40,7 +39,7 @@ def main():
         if not args.original:
             config.update(forecast_mode="residual", zero_init_head=True,
                           select_initial_checkpoint=True, temporal_pooling="mean_last")
-        print("SYNTHETIC SMOKE TEST: these scores are not ETTh1 research results.", flush=True)
+        print("Synthetic demo: scores are not ETTh1 results.", flush=True)
         run_experiment(csv, config, output, label="Synthetic offline demo")
         # Keep the exact input so checkpoints remain independently evaluable.
         (output / "synthetic.csv").write_bytes(csv.read_bytes())

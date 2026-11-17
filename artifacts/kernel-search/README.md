@@ -1,25 +1,19 @@
-# Initial ETTh1 validation screening
+# ETTh1 kernel screening
 
-Completed 2026-11-10 on Windows CPU with the pinned Python environment.
-This is an initial single-seed settings comparison, not the final test study.
+Nine validation runs completed on Windows CPU on 2026-11-10.
 
 ## Protocol
 
-- Public ETTh1 CSV: 17,420 rows; source revision and digest are recorded in each
-  setting's `dataset.json` and the repository's downloader.
-- Training targets: rows [0, 8640); validation targets: [8640, 11520).
-  The standard ETT test interval is [11520, 14400); the tail is unused.
-- Seven historical features, 96-hour context, 24-hour oil-temperature forecast.
-  There are 8,521 training windows and 2,857 validation windows.
-- Three prespecified kernel sets times three fusion methods, seed 101, at most
-  15 epochs, patience 4, channels 16, batch size 64, AdamW learning rate 0.001.
-- Scaling uses training rows only. Metrics below use original temperature units,
-  equally weighting every forecast origin and lead. Lower values are better.
-- Validation selects epochs and settings. No test evaluation was performed by
-  this sweep. The earlier starter smoke run did print test metrics: disclose
-  this prior exposure rather than claiming the test data were never seen.
+Three kernel sets and three fusion methods use seed 101, 96-hour history,
+24-hour forecasts, seven input features, 16 channels, batch size 64, AdamW
+learning rate 0.001, at most 15 epochs, and patience 4. Scaling uses training
+rows only. The ETT split supplies 8,521 training and 2,857 validation windows;
+validation selects checkpoints and a shared kernel set. See the
+[methodology](../../docs/methodology.md) for splits, metrics, and data provenance.
 
 ## Results
+
+Errors use original temperature units; lower is better.
 
 | Kernels | Fusion | Validation MSE | Validation MAE | Parameters | Epochs run / selected | Training seconds |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -33,56 +27,31 @@ This is an initial single-seed settings comparison, not the final test study.
 | k3-13-25 | gating | 19.0238 | 3.4286 | 6168 | 5 / 1 | 19.5 |
 | k3-13-25 | attention | 17.4903 | 3.3288 | 6168 | 5 / 1 | 33.3 |
 
-Last-value persistence: **MSE 5.8611; MAE 1.7930**.
-It uses the same validation windows and has no trained parameters.
+Persistence: **MSE 5.8611; MAE 1.7930**, on the same validation windows.
 
 ![Validation comparison](validation_comparison.png)
 
-## Interpretation and next step
+Every trained variant lost to persistence. Mean MSE across methods selected
+**k3-7-25**; attention's ranking varied across kernel sets. One seed provides
+no estimate of training variability: zero SD fields in the CSV indicate a
+single run. Gating and attention have equal parameter counts; averaging has
+fewer. Timings include validation and depend on hardware and early stopping.
 
-Every trained variant had higher validation MSE than persistence. Attention's
-ranking changes with the kernel set, so this pass does not support a general
-claim that attention is the best fusion method. Mean validation MSE across all
-three methods selects shared setting **k3-7-25** under
-the prespecified rule. It is a preliminary candidate, not an established optimum.
+This sweep evaluated validation only. An earlier smoke run had exposed test
+scores. The [head ablation](../head-ablation/README.md) followed this study.
 
-One seed gives no estimate of run-to-run variation. The zero standard-deviation
-fields in the CSV are placeholders for the single run, not evidence of certainty.
-Gating and attention have equal parameter counts within each kernel set; average
-fusion has fewer parameters. Timing includes validation during training and
-varies with the number of epochs and hardware.
+## Reproduction
 
-Next inspect the saved training/validation curves and improve or ablate the
-shared forecasting backbone using validation data. For example, a shared
-last-observed-temperature residual or a head that preserves more recent temporal
-information could be tested. These are hypotheses, not demonstrated fixes.
-Keep the same backbone and tuning budget for all fusion variants. Then confirm
-settings across several validation seeds before freezing a final protocol and
-reporting test MSE/MAE for seeds 11, 22, and 33. An honest null result is valid.
+After the root README setup and dataset download:
 
-## Reproduce
-
-After the root README setup and one-time dataset download:
-
-```powershell
-python sweep.py --output runs/kernel-search-reproduction
+```bash
+python -m tka.cli.sweep --output runs/kernel-search-reproduction
+python -m tka.cli.evaluate --checkpoint artifacts/kernel-search/k3-7-25/attention_seed101/checkpoint.pt --data data/ETTh1.csv --split val
 ```
 
-It produces the same configurations, scores, checkpoints, and selection using
-the recorded CPU environment. Training times may differ. All nine supplied
-checkpoints were independently re-evaluated and exactly matched their saved
-metrics; `verification.json` records those checks. The five scientific tests pass.
-
-Evaluate one archived model without training:
-
-```powershell
-python evaluate.py --checkpoint artifacts/kernel-search/k3-7-25/attention_seed101/checkpoint.pt --data data/ETTh1.csv --split val
-```
-
-Replace the kernel folder and method name to evaluate any other run. Each model
-folder contains `checkpoint.pt`, `history.csv`, `metrics.json`, and
-`predictions.npz`; each setting folder contains config, data/scaler/environment
-metadata, baseline predictions, summaries, and a first-window plot. Root study
-files contain the search definition, source hashes, selection, shared candidate
-configuration for later repeated-seed training, and the complete metric tables.
-No final test result is claimed here.
+Replace the kernel folder and method to evaluate other runs.
+[verification.json](verification.json) records exact metric rechecks of all
+nine checkpoints in the recorded environment. Each run includes weights,
+history, metrics, and predictions; setting directories hold data, scaler,
+configuration, and environment records. Study-level files include selection,
+source hashes, and the complete validation tables.

@@ -1,9 +1,4 @@
-"""Compare prespecified settings using validation metrics only.
-
-Select a shared setting by mean validation MSE over all fusion methods and
-screening seeds. The generated selected_config.json restores the main epoch
-budget and seeds for a later, explicitly requested final test comparison.
-"""
+"""Compare settings by mean validation MSE across methods and seeds."""
 import argparse
 from copy import deepcopy
 import hashlib
@@ -54,8 +49,8 @@ def run_sweep(csv, base_config, search, output, device="cpu"):
     output.mkdir(parents=True, exist_ok=False)
     save_json(output / "search.json", search)
     save_json(output / "base_config.json", base_config)
-    source_root = Path(__file__).resolve().parent
-    sources = [*source_root.glob("*.py"), *source_root.glob("tka/*.py"),
+    source_root = Path(__file__).resolve().parents[2]
+    sources = [*source_root.glob("*.py"), *source_root.glob("tka/**/*.py"),
                *source_root.glob("configs/*.json"), source_root / "requirements-lock.txt"]
     save_json(output / "source_manifest.json", {
         str(path.relative_to(source_root)).replace("\\", "/"):
@@ -106,7 +101,7 @@ def run_sweep(csv, base_config, search, output, device="cpu"):
     fig.savefig(output / "validation_comparison.png", dpi=160)
     plt.close(fig)
     print(f"\nSelected shared setting: {selected_name}; validation MSE={ranking.iloc[0]:.6f}")
-    print("Test set was not evaluated. Review validation results before freezing the final protocol.")
+    print(f"Validation results: {output.resolve()}")
     return table
 
 

@@ -1,34 +1,29 @@
-# Verified starter outputs
+# Examples
 
-These files show that the starter runs; they are not the final research study.
+| Directory | Contents |
+| --- | --- |
+| `demo/` | Synthetic direct, mean-pooled demo: three epochs, seed 7, context 48, horizon 12, width 8 |
+| `final-demo/` | Synthetic demo using the residual, mean-plus-latest architecture |
+| `ett-smoke/` | Two-epoch ETTh1 summary with seed 11; checkpoints and predictions are not included |
 
-- `demo/`: complete offline synthetic demo, including its generated CSV,
-  selected checkpoints for all three methods, histories, predictions, scores,
-  and a forecast plot. Configuration: three epochs, seed 7, context 48,
-  horizon 12, channels 8. All scores are on synthetic data.
-- `final-demo/`: the current default demo with the final residual mean-plus-latest
-  architecture. This is still synthetic data and is not an ETTh1 result.
-- `ett-smoke/`: summary evidence from a two-epoch ETTh1 check with seed 11.
-  Persistence outperformed all trained variants in this short check. It does
-  not establish the result of the planned full training comparison. The full
-  smoke checkpoints and predictions are in the locally generated, ignored
-  `runs/ett-smoke/` folder and are deliberately omitted from this small example.
-- `validation.json`: three passing scientific checks, successful default demo,
-  and exact checkpoint re-evaluation metrics for each ETTh1 smoke variant.
+Both synthetic examples include input CSVs, checkpoints, histories,
+predictions, metrics, and a forecast plot. `validation.json` records checks of
+the original demo and ETTh1 smoke run. Research results are in
+[artifacts](../artifacts/README.md).
 
-Reproduce the supplied synthetic attention checkpoint without training:
+Evaluate a supplied synthetic checkpoint:
 
-```powershell
-python evaluate.py --checkpoint examples/demo/attention_seed7/checkpoint.pt --data examples/demo/synthetic.csv
+```bash
+python -m tka.cli.evaluate --checkpoint examples/demo/attention_seed7/checkpoint.pt --data examples/demo/synthetic.csv
 ```
 
-The verified CPU result is MSE `4.330338274325606` and MAE
-`1.8553802822860297`. Use the recorded package versions and the same device.
-For the other supplied demo models, replace `attention_seed7` with
-`average_seed7` or `gating_seed7`. Run `python demo.py --original` to regenerate the original demo
-artifacts in a new output directory. Training times and local platform details
-will differ across machines.
+The recorded CPU result is MSE 4.330338274325606 and MAE 1.8553802822860297.
+Replace the method name for other checkpoints, or use `examples/final-demo/`
+for the residual architecture.
 
-Run `python demo.py` for the current architecture, or evaluate its archived
-checkpoint using `examples/final-demo/attention_seed7/checkpoint.pt` and
-`examples/final-demo/synthetic.csv`.
+Regenerate either demo in a new `runs/demo-*` directory:
+
+```bash
+python -m tka.cli.demo
+python -m tka.cli.demo --original
+```

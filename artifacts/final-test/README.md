@@ -1,14 +1,16 @@
 # Frozen ETTh1 test comparison
 
-The shared configuration was fixed using validation evidence before this test
-benchmark. All three fusion methods use the same residual mean-plus-latest head,
+The validation-selected configuration uses a residual mean-plus-latest head,
 kernels 3/7/25, history 96, horizon 24, width 16, AdamW learning rate 0.001,
-batch size 64, weight decay 0.0001, up to 30 epochs, patience 5, zero-head
-initialization and validation selection including epoch zero. Reporting seeds
-11/22/33 differ from tuning seeds 101/202/303. The linear model was not refit:
-its alpha 1000 and coefficients were selected using validation.
+batch size 64, weight decay 0.0001, at most 30 epochs, patience 5, zero-head
+initialization, and validation selection including epoch zero. Reporting seeds
+11/22/33 differ from tuning seeds 101/202/303. Ridge coefficients and alpha
+1000 were selected on validation and evaluated without refitting.
 
-## Test results
+## Results
+
+Errors are in original units. Neural values are mean ± sample SD over three
+training seeds; deterministic baselines have no training-seed SD.
 
 | Method | MSE mean +/- sample SD | MAE mean +/- sample SD | Parameters | MSE reduction vs persistence |
 | --- | ---: | ---: | ---: | ---: |
@@ -20,99 +22,60 @@ its alpha 1000 and coefficients were selected using validation.
 
 ![Test comparison](test_comparison.png)
 
-Baseline scores are deterministic; no training-seed SD is assigned to them.
-Neural SD reflects only three training runs, not uncertainty over independent
-datasets. Negative reductions mean worse MSE than persistence. Use
-`paired_test_differences.csv` for attention-minus-average and attention-minus-
-gating comparisons on matching seeds; negative differences favor attention.
-Parameter counts and modest seed counts should inform the interpretation.
-No statistical significance is claimed from these summaries.
+Persistence has the lowest MSE and MAE. Attention's mean MSE is 1.87% below
+averaging and 1.81% below gating, but 33.06% above persistence. It beats averaging
+in 3/3 paired seeds and gating in 2/3, using 22.70% more parameters than averaging
+and the same count as gating. These results do not establish statistical
+significance or justify the neural models over persistence in this setup.
 
-Test targets are rows [11520,14400), with 2,857 rolling windows and 24 leads
-equally weighted after inverse scaling. Historical observed values are available
-at each forecast origin; no future loads or temperatures enter the inputs.
-Normalization is fit on training rows [0,8640) only. Validation [8640,11520)
-selects epochs. The unused final 3,020 rows are not part of this protocol.
+All final neural checkpoints retained trained corrections selected on validation;
+their validation advantage did not transfer to test. Paired differences are in
+`paired_test_differences.csv`; negative favors attention. Per-lead neural errors
+are in `neural_per_lead_metrics.csv`.
 
-## Interpretation
+## Protocol and limitations
 
-Persistence has the lowest test MSE and MAE among all tested methods. Attention
-has the lowest neural mean MSE: 1.87% below averaging and
-1.81% below gating, but 33.06% above persistence.
-Attention beat averaging in 3/3
-paired seeds and gating in 2/3.
-It uses 22.70% more parameters than averaging and the same number as
-gating. These modest seed counts and mixed paired results do not establish
-statistical significance or a robust advantage over gating. The results do
-not justify the neural fusion models over persistence in this 24-hour setup.
-This is a bounded negative finding, not evidence that kernel attention can
-never help on another horizon, architecture, or dataset.
+Training rows are [0,8640), validation [8640,11520), and test [11520,14400).
+The final 3,020 rows are unused. Errors average 2,857 rolling origins and all
+24 leads after inverse scaling. Observed history is available at each origin;
+future loads and temperatures are excluded. Scaling uses training rows only.
 
-The improved head did beat persistence during validation, and all final neural
-models retained trained corrections selected by validation. Test performance
-did not preserve that advantage. Selecting epoch zero or changing settings
-using the final test errors would invalidate this frozen comparison, so the
-reported trained checkpoints and their original scores are retained.
+The original two-epoch smoke run exposed test scores before validation studies.
+Later choices used validation only, and `protocol.json` was saved before this
+benchmark's test predictions. No subsequent tuning used these final results.
+Evidence is limited to one dataset, one horizon, three seeds, and repeated use
+of one validation period. Ridge's selected alpha lies at the grid's upper bound.
 
-## Post-evaluation description of the performance gap
+## Distribution and bias analysis
 
 ![Target history](analysis/target_history.png)
 
-Validation OT has mean 15.5780 and standard
-deviation 4.9740; test OT has mean
-4.8499 and standard deviation
-3.1482. Final neural predictions have positive
-mean errors from 0.7003 to 1.1718, whereas
-persistence has mean error 0.0319.
-These descriptive differences are consistent with a possible distribution-shift
-explanation, but do not establish its cause. This analysis was performed after
-evaluation and did not change model selection or any reported result.
-
-The CSVs in `analysis/` contain the complete split distributions and per-run
-prediction biases. Reproduce the description with:
-
-```powershell
-python describe_results.py --study artifacts/final-test --output runs/final-description-reproduction
-```
-
-Further work could use several chronological validation folds and retain a
-fresh evaluation period for any new design changes. Do not keep optimizing
-against these reported test scores. The immediate next deliverable is the
-course report documenting the hypothesis, controlled studies, frozen results,
-baseline strength, generalization gap, and limitations.
-
-## Transparency and limits
-
-The original two-epoch smoke test printed test scores before the subsequent
-validation studies; the test period was not completely unseen. Later kernel,
-head and alpha choices used validation only. `protocol.json` was saved before
-this benchmark's first test prediction. No hyperparameters are changed in
-response to these final test results. This is one dataset and one horizon,
-with repeated use of one validation period and limited search budgets.
-The Ridge alpha grid ended at its selected upper boundary; it is a limited tuned baseline, not a claim of exhaustive linear-model optimization.
+Validation OT has mean 15.5780 and SD 4.9740; test OT has mean 4.8499 and SD
+3.1482. Neural predictions have positive mean errors of 0.7003–1.1718, compared
+with 0.0319 for persistence. These post-evaluation observations are consistent
+with distribution shift but do not establish its cause. They did not change
+selection or reported results. Full distributions and biases are in `analysis/`.
 
 ## Reproduction
 
-After setup and dataset download, evaluate without training:
+After setup and dataset download, evaluate saved models or reproduce the analysis:
 
-```powershell
-python evaluate.py --checkpoint artifacts/final-test/neural/attention_seed11/checkpoint.pt --data data/ETTh1.csv --split test
-python linear_baseline.py evaluate --model artifacts/temporal-diagnostics/linear --data data/ETTh1.csv --split test
+```bash
+python -m tka.cli.evaluate --checkpoint artifacts/final-test/neural/attention_seed11/checkpoint.pt --data data/ETTh1.csv --split test
+python -m tka.cli.linear_baseline evaluate --model artifacts/temporal-diagnostics/linear --data data/ETTh1.csv --split test
+python -m tka.cli.describe_results --study artifacts/final-test --output runs/final-description-reproduction
 ```
 
-Replace method and seed to check the other eight neural models. All nine
-checkpoints, their stored prediction arrays, and the linear test metrics were
-independently re-evaluated and reproduced exactly; see `verification.json`.
-Configs, seed-level results, validation/training histories, best epochs, data
-hashes, scalers, environments, and source-file hashes are supplied. The neural
-per-lead table contains all 24 lead errors for every seed and fusion method.
-The selected linear coefficient files remain in the diagnostic artifact folder.
+Replace method and seed for the other neural models. All nine checkpoints,
+prediction arrays, and the Ridge test metrics reproduced exactly in the
+recorded environment; see [verification.json](verification.json). Configurations,
+histories, data/scaler/environment records, and source hashes are included.
+Linear coefficients remain in `../temporal-diagnostics/linear/`.
 
-To retrain the complete frozen comparison in the recorded CPU environment:
+Retrain the frozen comparison with:
 
-```powershell
-python final_benchmark.py --output runs/final-test-reproduction
+```bash
+python -m tka.cli.final_benchmark --output runs/final-test-reproduction
 ```
 
-Review the validation study and `configs/final-frozen.json` for configuration
-selection. Training times and platform metadata can differ across machines.
+See [methodology](../../docs/methodology.md) for architecture and metric details.

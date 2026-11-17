@@ -1,4 +1,4 @@
-"""Check scientific failure modes rather than only script execution."""
+"""Scientific checks for forecasting data, models, and evaluation."""
 import json
 from pathlib import Path
 import tempfile
@@ -8,9 +8,9 @@ from unittest.mock import patch
 import numpy as np
 import torch
 
-from demo import synthetic_frame
-from evaluate import evaluate_checkpoint
-from sweep import run_sweep
+from tka.cli.demo import synthetic_frame
+from tka.cli.evaluate import evaluate_checkpoint
+from tka.cli.sweep import run_sweep
 from tka.data import prepare, split_bounds, TARGET
 from tka.experiment import run_experiment
 from tka.model import ForecastModel
