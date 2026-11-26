@@ -25,11 +25,11 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     frame, _ = read_frame(args.data)
     dates = pd.to_datetime(frame.date)
-    bounds = split_bounds(len(frame), protocol["config"]["split"])
+    bounds = split_bounds(len(frame), protocol["config"]["split"], dates=dates)
     rows = []
     fig, ax = plt.subplots(figsize=(12, 4))
-    stop = bounds["test"][1]
-    ax.plot(dates.iloc[:stop], frame.OT.iloc[:stop], color="black", linewidth=.5)
+    study = slice(bounds["train"][0], bounds["test"][1])
+    ax.plot(dates.iloc[study], frame.OT.iloc[study], color="black", linewidth=.5)
     for (name, (start, end)), color in zip(bounds.items(), ["steelblue", "orange", "seagreen"]):
         target = frame.OT.iloc[start:end]
         rows.append({"split": name, "rows": len(target), "first_date": str(dates.iloc[start]),

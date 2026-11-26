@@ -1,5 +1,0 @@
-{
-  "label": "Synthetic offline demo",
-  "device": "cpu",
-  "evaluation_split": "test"
-}

@@ -1,8 +1,7 @@
 # Archived experiments
 
-Completed ETTh1 studies are listed below. Synthetic demos and smoke-test
-evidence are in [examples](../examples/README.md); new runs are saved to the
-ignored `runs/` directory.
+Completed ETTh1 studies are listed below. New runs are saved to the ignored
+`runs/` directory.
 
 | Study | Scope | Main evidence |
 | --- | --- | --- |

@@ -29,12 +29,13 @@ Install dependencies and run the demo:
 
 ```bash
 python -m pip install -r requirements.txt
-python -m tka.cli.demo
+python -m tka.cli.demo --output runs/demo
+python -m tka.cli.evaluate --checkpoint runs/demo/attention_seed7/checkpoint.pt --data runs/demo/synthetic.csv
 ```
 
-The demo generates synthetic hourly data, trains all three variants, and saves
-metrics, checkpoints, and `forecast.png` in a new `runs/demo-*` directory.
-It needs no dataset download. Its scores are synthetic, not ETTh1 results.
+The offline demo generates synthetic hourly data, trains all three variants, and
+saves their checkpoints and forecasts. The second command checks the attention
+checkpoint on the same synthetic data. Choose a fresh output directory for each run.
 
 CPU-only installation and the recorded Windows environment are described in
 [Reproducibility](docs/methodology.md#reproducibility).
@@ -60,14 +61,19 @@ python -m tka.cli.evaluate --checkpoint artifacts/final-test/neural/attention_se
 Replace the method or seed to evaluate the other supplied neural models.
 Evaluation verifies the dataset digest and uses the checkpoint's saved scaler.
 See the [final test report](artifacts/final-test/README.md) for baseline
-evaluation commands and [examples](examples/README.md) for synthetic checkpoints.
+evaluation commands.
 
 ## Training and experiments
 
-Train the final architecture and evaluate on validation data:
+New ETTh1 runs use all 17,420 hourly rows. Training covers July 1, 2016
+through October 24, 2017, validation covers October 25, 2017 through
+February 21, 2018, and testing covers February 22 through June 26, 2018.
+The calendar forecast uses a fixed weight of 0.5 on the predicted temperature
+change for checkpoint selection and evaluation. Epoch zero is eligible as the
+persistence baseline. To train and score on validation data, run
 
 ```bash
-python -m tka.cli.train --config configs/final-frozen.json --output runs/validation
+python -m tka.cli.train --config configs/forecast.json --output runs/validation
 ```
 
 Reproduce the frozen test comparison, including all nine neural training runs
@@ -85,7 +91,8 @@ architecture, splits, metrics, and checkpoint selection.
 
 ## Results
 
-Final ETTh1 test errors in original temperature units; lower is better:
+The archived ETTh1 benchmark used the original Informer split. Its test
+errors are in original temperature units; lower is better:
 
 | Method | MSE | MAE |
 | --- | ---: | ---: |
@@ -138,7 +145,6 @@ repeatability, checkpoint verification, and validation-only model selection.
 | [configs/](configs/README.md) | Experiment settings and command reference |
 | `tests/` | Scientific pipeline checks |
 | [docs/methodology.md](docs/methodology.md) | Architecture, evaluation protocol, and data provenance |
-| [examples/](examples/README.md) | Synthetic demos and ETTh1 smoke-test evidence |
 | [artifacts/](artifacts/README.md) | Archived studies, checkpoints, and results |
 | `data/`, `runs/` | Local datasets and generated outputs, excluded from Git |
 

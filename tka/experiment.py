@@ -61,7 +61,9 @@ def calibrate_forecast(prediction, persistence, weight):
     return persistence + weight * (prediction - persistence)
 
 
-def evaluate_model(model, dataset, config, scaling, device, correction_weight=1.):
+def evaluate_model(model, dataset, config, scaling, device, correction_weight=None):
+    if correction_weight is None:
+        correction_weight = config.get("correction_weight", 1.)
     p, y = predictions(model, dataset, config["batch_size"], device)
     p, y = original_units(p, scaling), original_units(y, scaling)
     if correction_weight != 1.:
@@ -78,14 +80,18 @@ def train_one(sets, config, scaling, metadata, fusion, seed, destination, device
                                   weight_decay=config["weight_decay"])
     loader = DataLoader(sets["train"], batch_size=config["batch_size"], shuffle=True,
                         generator=torch.Generator().manual_seed(seed), num_workers=0)
+
+    def validation_mse_scaled():
+        metrics, _, _ = evaluate_model(model, sets["val"], config, scaling, device)
+        return metrics["mse"] / scaling["scale"][TARGET] ** 2
+
     best, wait, history, best_epoch = float("inf"), 0, [], 0
     best_state = None
     started = time.perf_counter()
     initial_val_mse = None
     if config.get("select_initial_checkpoint", False):
         # Include epoch zero in validation selection.
-        p, y = predictions(model, sets["val"], config["batch_size"], device)
-        initial_val_mse = score(p, y)["mse"]
+        initial_val_mse = validation_mse_scaled()
         best = initial_val_mse
         best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
         history.append({"epoch": 0, "train_mse_scaled": None,
@@ -105,8 +111,7 @@ def train_one(sets, config, scaling, metadata, fusion, seed, destination, device
             optimizer.step()
             total += loss.item() * y.numel()
             count += y.numel()
-        p, y = predictions(model, sets["val"], config["batch_size"], device)
-        val_mse = score(p, y)["mse"]
+        val_mse = validation_mse_scaled()
         history.append({"epoch": epoch, "train_mse_scaled": total / count,
                         "val_mse_scaled": val_mse})
         if epoch == 1 or epoch % 5 == 0:
@@ -125,6 +130,7 @@ def train_one(sets, config, scaling, metadata, fusion, seed, destination, device
     # Only tensor weights and primitive metadata: weights_only=True can load this.
     torch.save({"state_dict": best_state, "config": config, "fusion": fusion,
                 "seed": seed, "scaling": scaling, "dataset": metadata,
+                "correction_weight": config.get("correction_weight", 1.),
                 "best_epoch": best_epoch, "evaluation_split": evaluation_split},
                destination / "checkpoint.pt")
     pd.DataFrame(history).to_csv(destination / "history.csv", index=False)
@@ -147,6 +153,9 @@ def validate_config(config):
             raise ValueError(f"{key} must be a positive integer")
     if config["learning_rate"] <= 0 or config["weight_decay"] < 0:
         raise ValueError("Invalid optimizer settings")
+    weight = config.get("correction_weight", 1.)
+    if type(weight) not in (int, float) or not 0 <= weight <= 1:
+        raise ValueError("correction_weight must be a number between zero and one")
     if config.get("forecast_mode", "direct") not in {"direct", "residual"}:
         raise ValueError("forecast_mode must be direct or residual")
     if config.get("temporal_pooling", "mean") not in {"mean", "mean_last"}:

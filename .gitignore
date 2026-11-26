@@ -9,3 +9,5 @@ runs/
 .vscode/
 .DS_Store
 /data/*.download
+/artifacts/kernel-search/**/predictions.npz
+/artifacts/head-ablation/**/predictions.npz

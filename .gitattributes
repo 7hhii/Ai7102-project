@@ -1,5 +1,5 @@
 * text=auto eol=lf
-# Preserve exact sample input bytes: checkpoint evaluation verifies SHA-256.
+# Preserve exact CSV bytes for archived experiment hashes.
 *.csv -text
 *.pt binary
 *.npz binary

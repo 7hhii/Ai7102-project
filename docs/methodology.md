@@ -51,15 +51,18 @@ redistributing the data.
 
 ## Splits and metrics
 
-The `ett` protocol follows Informer's 30-day-month convention. Intervals are
-zero-based and end-exclusive:
+New ETTh1 runs use the `etth1_calendar` protocol. Dates are inclusive.
+Row intervals are zero-based and end-exclusive. The file ends at 19:00 on June 26.
 
-| Split | Target rows |
-| --- | --- |
-| Training | `[0, 8640)` |
-| Validation | `[8640, 11520)` |
-| Test | `[11520, 14400)` |
-| Unused tail | `[14400, 17420)` |
+| Split | Dates | Row interval | Hours | Complete 24-hour forecasts with 96 hours of history |
+| --- | --- | --- | ---: | ---: |
+| Training | Jul 1, 2016 – Oct 24, 2017 | `[0, 11544)` | 11,544 | 11,425 |
+| Validation | Oct 25, 2017 – Feb 21, 2018 | `[11544, 14424)` | 2,880 | 2,857 |
+| Test | Feb 22, 2018 – Jun 26, 2018 | `[14424, 17420)` | 2,996 | 2,973 |
+
+Archived checkpoints record `ett`, Informer's 30-day-month convention:
+training rows [0, 8640), validation rows [8640, 11520), and test rows
+[11520, 14400). The frozen benchmark and its reported scores use those intervals.
 
 Feature scaling is fit on training rows only. Historical context may precede
 a split boundary, but each complete target window remains inside its split.
@@ -67,17 +70,20 @@ Rolling-origin evaluation uses observed past values at each origin, including
 past test observations at later test origins. Future load measurements and
 future temperatures are excluded from inputs.
 
-Models minimize standardized MSE. Validation MSE selects the best checkpoint;
-when enabled, selection includes the untrained epoch-zero checkpoint. An
-epoch-zero residual model is persistence rather than a learned improvement.
+Training minimizes standardized MSE on the full model prediction. The calendar
+forecast configuration applies a fixed weight of 0.5 to the predicted change
+from the latest observation. Early stopping and checkpoint selection use the
+validation MSE of that forecast, including epoch zero as the persistence baseline.
+Reported predictions and checkpoint evaluation use the same weight.
+Configurations that omit `correction_weight` use the full prediction.
 
 MSE and MAE are computed after inverse scaling and averaged over forecast
-origins and all 24 leads. The test split has 2,857 overlapping target windows;
+origins and all 24 leads. The calendar test split has 2,973 overlapping target windows;
 the same observation can contribute at multiple leads. This differs from a
 single forecast of the entire test sequence.
 
 The synthetic demo uses `split: "ratio"`, a chronological 60/20/20 split over
-all rows. Scores from the two split protocols are not directly comparable.
+all rows.
 
 ## Model selection and baselines
 

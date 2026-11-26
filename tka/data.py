@@ -32,8 +32,18 @@ def read_frame(path):
     return frame, values
 
 
-def split_bounds(n, protocol):
-    if protocol == "ett":
+def split_bounds(n, protocol, *, dates=None):
+    start = 0
+    if protocol == "etth1_calendar":
+        if dates is None or len(dates) != n or n == 0:
+            raise ValueError("The ETTh1 calendar split requires a timestamp for every row")
+        index = pd.DatetimeIndex(dates)
+        # Each boundary starts a new period; June 26 includes its last available hour.
+        boundaries = pd.to_datetime(["2016-07-01", "2017-10-25", "2018-02-22", "2018-06-27"])
+        if index[0] > boundaries[0] or index[-1] < boundaries[-1] - pd.Timedelta(days=1):
+            raise ValueError("ETTh1 calendar split requires data from July 1, 2016 through June 26, 2018")
+        start, a, b, c = index.searchsorted(boundaries).tolist()
+    elif protocol == "ett":
         # Explicit 30-day-month convention used by the original Informer loader.
         a, b, c = 12 * 30 * 24, 16 * 30 * 24, 20 * 30 * 24
         if n < c:
@@ -42,7 +52,7 @@ def split_bounds(n, protocol):
         a, b, c = int(n * .6), int(n * .8), n
     else:
         raise ValueError(f"Unknown split protocol: {protocol}")
-    return {"train": (0, a), "val": (a, b), "test": (b, c)}
+    return {"train": (start, a), "val": (a, b), "test": (b, c)}
 
 
 class Windows(Dataset):
@@ -71,9 +81,10 @@ class Windows(Dataset):
 
 def prepare(path, config, scaling=None):
     frame, values = read_frame(path)
-    bounds = split_bounds(len(values), config["split"])
+    bounds = split_bounds(len(values), config["split"], dates=frame["date"])
     if scaling is None:
-        scaler = StandardScaler().fit(values[:bounds["train"][1]])
+        start, end = bounds["train"]
+        scaler = StandardScaler().fit(values[start:end])
         scaling = {"mean": scaler.mean_.tolist(), "scale": scaler.scale_.tolist()}
     mean = np.array(scaling["mean"], dtype=np.float64)
     scale = np.array(scaling["scale"], dtype=np.float64)

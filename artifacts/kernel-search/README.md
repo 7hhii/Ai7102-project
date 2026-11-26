@@ -45,13 +45,14 @@ scores. The [head ablation](../head-ablation/README.md) followed this study.
 After the root README setup and dataset download:
 
 ```bash
-python -m tka.cli.sweep --output runs/kernel-search-reproduction
+python -m tka.cli.sweep --base-config artifacts/kernel-search/base_config.json --output runs/kernel-search-reproduction
 python -m tka.cli.evaluate --checkpoint artifacts/kernel-search/k3-7-25/attention_seed101/checkpoint.pt --data data/ETTh1.csv --split val
 ```
 
 Replace the kernel folder and method to evaluate other runs.
 [verification.json](verification.json) records exact metric rechecks of all
 nine checkpoints in the recorded environment. Each run includes weights,
-history, metrics, and predictions; setting directories hold data, scaler,
-configuration, and environment records. Study-level files include selection,
+history, and metrics. The sweep command regenerates the per-model validation
+forecasts. Setting directories hold data, scaler, configuration, and environment
+records. Study-level files include selection,
 source hashes, and the complete validation tables.

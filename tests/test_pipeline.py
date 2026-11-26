@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 import numpy as np
+import pandas as pd
 import torch
 
 from tka.cli.demo import synthetic_frame
@@ -47,6 +48,34 @@ class ScientificChecks(unittest.TestCase):
             self.assertTrue(np.all(dataset.origins - self.config["lookback"] >= 0))
         self.assertEqual(sets["val"].origins[0], 96)
         self.assertEqual(split_bounds(17420, "ett")["test"], (11520, 14400))
+
+    def test_etth1_calendar_dates_and_forecast_windows(self):
+        frame = synthetic_frame(17420)
+        dates = pd.date_range("2016-07-01", periods=len(frame), freq="h")
+        frame["date"] = dates
+        frame.loc[dates >= "2017-10-25", "OT"] += 10000
+        frame.to_csv(self.csv, index=False)
+        config = dict(self.config, split="etth1_calendar", lookback=96, horizon=24)
+        sets, scaling, metadata, _ = prepare(self.csv, config)
+        self.assertEqual(metadata["bounds"], {"train": (0, 11544), "val": (11544, 14424),
+                                              "test": (14424, 17420)})
+        self.assertAlmostEqual(scaling["mean"][TARGET], frame.loc[dates < "2017-10-25", "OT"].mean(),
+                               places=4)
+        expected = {"train": (96, 11520, 11425), "val": (11544, 14400, 2857),
+                    "test": (14424, 17396, 2973)}
+        for name, windows in sets.items():
+            self.assertEqual((windows.origins[0], windows.origins[-1], len(windows)), expected[name])
+            self.assertEqual(windows.origins[-1] + config["horizon"], metadata["bounds"][name][1])
+
+    def test_calendar_split_uses_dates_when_input_extends_beyond_study(self):
+        dates = pd.date_range("2016-06-30", "2018-06-27 23:00", freq="h")
+        bounds = split_bounds(len(dates), "etth1_calendar", dates=dates)
+        self.assertEqual(dates[bounds["train"][0]], pd.Timestamp("2016-07-01"))
+        self.assertEqual(dates[bounds["val"][0]], pd.Timestamp("2017-10-25"))
+        self.assertEqual(dates[bounds["test"][0]], pd.Timestamp("2018-02-22"))
+        self.assertEqual(dates[bounds["test"][1]-1], pd.Timestamp("2018-06-26 23:00"))
+        with self.assertRaisesRegex(ValueError, "June 26"):
+            split_bounds(1000, "etth1_calendar", dates=dates[:1000])
 
     def test_shapes_gradients_and_kernel_axis(self):
         for fusion in ["average", "gating", "attention"]:
@@ -102,6 +131,30 @@ class ScientificChecks(unittest.TestCase):
         checkpoint = self.root / "validation/attention_seed7/checkpoint.pt"
         metrics = evaluate_checkpoint(checkpoint, self.csv)
         self.assertEqual(metrics["mse"], float(result.iloc[0].mse))
+
+    def test_fixed_weight_selects_and_replays_the_calibrated_epoch(self):
+        # The temperature trend slows on validation, so the full correction overshoots.
+        frame = synthetic_frame(160)
+        frame["OT"] = np.r_[np.arange(96), 95 + .4 * np.arange(1, 65)]
+        frame.to_csv(self.csv, index=False)
+        config = dict(self.config, learning_rate=.01, forecast_mode="residual",
+                      zero_init_head=True, temporal_pooling="mean_last", select_initial_checkpoint=True)
+        raw = run_experiment(self.csv, config, self.root / "raw", evaluation_split="val")
+        folder = self.root / "fixed"
+        fixed = run_experiment(self.csv, dict(config, correction_weight=.5), folder, evaluation_split="val")
+        self.assertEqual(raw.iloc[0].best_epoch, 0)
+        self.assertEqual(fixed.iloc[0].best_epoch, 1)
+        self.assertLess(fixed.iloc[0].mse, raw.iloc[0].mse)
+
+        checkpoint = folder / "attention_seed7/checkpoint.pt"
+        self.assertEqual(evaluate_checkpoint(checkpoint, self.csv),
+                         {"mse": fixed.iloc[0].mse, "mae": fixed.iloc[0].mae})
+        saved = torch.load(checkpoint, weights_only=True)
+        self.assertEqual(saved["correction_weight"], .5)
+        self.assertAlmostEqual(fixed.iloc[0].val_mse_scaled * saved["scaling"]["scale"][TARGET] ** 2,
+                               fixed.iloc[0].mse)
+        with self.assertRaisesRegex(ValueError, "uncalibrated"):
+            run_calibration(folder, self.root / "double")
 
     def test_residual_zero_head_is_exactly_persistence(self):
         x = torch.randn(2, 12, 7)

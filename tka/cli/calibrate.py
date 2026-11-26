@@ -30,6 +30,8 @@ def load_forecasts(folder, split):
     if run["evaluation_split"] != split:
         raise ValueError(f"Expected {split} predictions in {folder}")
     config = json.loads((folder / "config.json").read_text())
+    if config.get("correction_weight", 1.) != 1.:
+        raise ValueError(f"Weight fitting requires uncalibrated forecasts in {folder}")
     dataset = json.loads((folder / "dataset.json").read_text())
     with np.load(folder / "persistence_predictions.npz", allow_pickle=False) as data:
         origins, target, persistence = (data[k] for k in ("origins", "target", "prediction"))

@@ -56,16 +56,18 @@ subsequently tested a head retaining recent features.
 ## Reproduction
 
 ```bash
-python -m tka.cli.sweep --base-config configs/head-ablation-base.json --search configs/head-ablation-search.json --output runs/head-ablation-reproduction
+python -m tka.cli.sweep --base-config artifacts/head-ablation/base_config.json --search configs/head-ablation-search.json --output runs/head-ablation-reproduction
 python -m tka.cli.evaluate --checkpoint artifacts/head-ablation/residual/average_seed101/checkpoint.pt --data data/ETTh1.csv --split val
 ```
 
 Replace mode, method, and seed for other checkpoints.
 [verification.json](verification.json) records exact checks of all 18
-checkpoints and prediction arrays. Selected epochs and paired comparisons are
+checkpoints and their forecasts in the original run. Selected epochs and paired comparisons are
 in `validation_results.csv`, `paired_mode_differences.csv`, and
-`paired_fusion_differences.csv`. Configurations, histories, predictions,
-scalers, data digests, environments, and source hashes are archived.
+`paired_fusion_differences.csv`. The sweep command regenerates the per-model
+forecasts. All nine residual runs predicted the values in
+`residual/persistence_predictions.npz`. Configurations, histories, scalers,
+data digests, environments, and source hashes are archived.
 `selected_config.json` restores the 30-epoch, patience-5 budget and reporting
 seeds 11/22/33. The [final test](../final-test/README.md) uses the later
 mean-plus-latest head.
