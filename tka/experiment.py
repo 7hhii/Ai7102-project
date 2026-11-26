@@ -50,9 +50,23 @@ def score(predicted, actual):
     return {"mse": float(np.mean(error ** 2)), "mae": float(np.mean(np.abs(error)))}
 
 
-def evaluate_model(model, dataset, config, scaling, device):
+def calibrate_forecast(prediction, persistence, weight):
+    """Scale a forecast's departure from persistence, preserving both endpoints."""
+    if not 0 <= weight <= 1:
+        raise ValueError("Correction weight must be between zero and one")
+    if weight == 0:
+        return np.broadcast_to(persistence, prediction.shape)
+    if weight == 1:
+        return prediction
+    return persistence + weight * (prediction - persistence)
+
+
+def evaluate_model(model, dataset, config, scaling, device, correction_weight=1.):
     p, y = predictions(model, dataset, config["batch_size"], device)
     p, y = original_units(p, scaling), original_units(y, scaling)
+    if correction_weight != 1.:
+        last = dataset.values[dataset.origins - 1, TARGET].numpy()[:, None]
+        p = calibrate_forecast(p, original_units(last, scaling), correction_weight)
     return score(p, y), p, y
 
 

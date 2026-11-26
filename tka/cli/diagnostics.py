@@ -75,7 +75,8 @@ def run_diagnostics(csv, definition, output, device="cpu"):
     checks = []
     for row in neural.itertuples(index=False):
         run = output / "mean_last" / f"{row.fusion}_seed{row.seed}"
-        expected = {key: read_json(run / "metrics.json")[key] for key in ["mse", "mae"]}
+        stored = read_json(run / "metrics.json")
+        expected = {key: stored[key] for key in ["mse", "mae"]}
         actual = evaluate_checkpoint(run / "checkpoint.pt", csv, device, split="val")
         with np.load(run / "predictions.npz", allow_pickle=False) as arrays:
             array_metrics = score(arrays["prediction"], arrays["target"])

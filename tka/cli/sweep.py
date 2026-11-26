@@ -65,7 +65,8 @@ def run_sweep(csv, base_config, search, output, device="cpu"):
         rows.append(result)
         combined = pd.concat(rows, ignore_index=True)
         combined.to_csv(output / "validation_results.csv", index=False)
-        summarize(combined).to_csv(output / "validation_summary.csv", index=False)
+        table = summarize(combined)
+        table.to_csv(output / "validation_summary.csv", index=False)
 
     ranking = combined.groupby("setting", sort=False).mse.mean().sort_values(kind="stable")
     ranking.rename("mean_validation_mse_across_methods").to_csv(output / "setting_ranking.csv")
@@ -81,7 +82,6 @@ def run_sweep(csv, base_config, search, output, device="cpu"):
         "evaluation_split": "val", "test_evaluated": False,
         "status": "Preliminary screening; no test result or statistical significance claimed"})
 
-    table = summarize(combined)
     methods = list(base_config["fusions"])
     fig, ax = plt.subplots(figsize=(10, 5))
     x = np.arange(len(names))

@@ -6,3 +6,6 @@ data/*.csv
 data/*.json
 runs/
 *.zip
+.vscode/
+.DS_Store
+/data/*.download

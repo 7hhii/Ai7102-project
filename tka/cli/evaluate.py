@@ -22,7 +22,8 @@ def evaluate_checkpoint(checkpoint, csv, device="cpu", split=None):
         raise ValueError("Dataset contents, schema, or split differ from the checkpoint.")
     model = make_model(config, saved["fusion"]).to(device)
     model.load_state_dict(saved["state_dict"])
-    return evaluate_model(model, sets[split], config, scaling, device)[0]
+    return evaluate_model(model, sets[split], config, scaling, device,
+                          correction_weight=saved.get("correction_weight", 1.))[0]
 
 
 def main():

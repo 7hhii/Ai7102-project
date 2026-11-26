@@ -1,0 +1,47 @@
+{
+  "correction_weight": 0.5,
+  "fit_target_rows": [
+    8640,
+    10080
+  ],
+  "later_validation_target_rows": [
+    10080,
+    11520
+  ],
+  "fit_origins": 1417,
+  "later_validation_origins": 1417,
+  "excluded_crossing_origins": 23,
+  "dataset_sha256": "f18de3ad269cef59bb07b5438d79bb3042d3be49bdeecf01c1cd6d29695ee066",
+  "trials": [
+    {
+      "weight": 0.0,
+      "mse": 5.888769456023578
+    },
+    {
+      "weight": 0.25,
+      "mse": 5.294036734674171
+    },
+    {
+      "weight": 0.5,
+      "mse": 5.002052592759503
+    },
+    {
+      "weight": 0.75,
+      "mse": 5.0128170302795745
+    },
+    {
+      "weight": 1.0,
+      "mse": 5.32633004723439
+    }
+  ],
+  "fusions": [
+    "average",
+    "gating",
+    "attention"
+  ],
+  "tuning_seeds": [
+    101,
+    202,
+    303
+  ]
+}

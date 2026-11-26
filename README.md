@@ -104,6 +104,22 @@ exposed test scores. Full results, limitations, predictions, and checkpoints
 are in the [final test report](artifacts/final-test/README.md). The
 [study index](artifacts/README.md) links the preceding validation experiments.
 
+## Calibrated forecasts
+
+The calibrated checkpoints apply half of each model's predicted change from
+the latest oil temperature. One weight was selected across all fusion methods
+and tuning seeds on the first half of validation. The later validation and
+historical test scores are in the [calibration comparison](artifacts/forecast-calibration/comparison.csv).
+The original checkpoints used the full validation period for early stopping.
+
+Reproduce the selection from the saved forecasts, or evaluate a calibrated
+checkpoint directly after downloading ETTh1.
+
+```bash
+python -m tka.cli.calibrate --test artifacts/final-test/neural --output runs/forecast-calibration
+python -m tka.cli.evaluate --checkpoint artifacts/forecast-calibration/attention_seed11/checkpoint.pt --split test
+```
+
 ## Tests
 
 ```bash

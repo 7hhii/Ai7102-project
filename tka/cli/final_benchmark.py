@@ -96,7 +96,8 @@ def run_final(csv, config_path, validation, output, device="cpu", code_revision=
     checks, leads = [], []
     for row in results.itertuples(index=False):
         run = output / "neural" / f"{row.fusion}_seed{row.seed}"
-        expected = {key: read_json(run / "metrics.json")[key] for key in ["mse", "mae"]}
+        stored = read_json(run / "metrics.json")
+        expected = {key: stored[key] for key in ["mse", "mae"]}
         actual = evaluate_checkpoint(run / "checkpoint.pt", csv, device, split="test")
         with np.load(run / "predictions.npz", allow_pickle=False) as arrays:
             error = arrays["prediction"] - arrays["target"]

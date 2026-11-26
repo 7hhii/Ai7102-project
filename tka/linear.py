@@ -52,8 +52,8 @@ def fit_linear(csv, config, alphas, output):
                   f"MAE={row['mae']:.6f}", flush=True)
             if metrics["mse"] < best:
                 best = metrics["mse"]
-                best_state = {"alpha": alpha, "coefficients": estimator.coef_.copy(),
-                              "intercept": estimator.intercept_.copy(), "metrics": metrics}
+                best_state = {"alpha": alpha, "coefficients": estimator.coef_,
+                              "intercept": estimator.intercept_, "metrics": metrics}
                 best_prediction = predicted
     pd.DataFrame(rows).to_csv(output / "alpha_search.csv", index=False)
     np.savez_compressed(output / "model.npz", coefficients=best_state["coefficients"],

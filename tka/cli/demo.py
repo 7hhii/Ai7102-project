@@ -27,7 +27,6 @@ def main():
     parser.add_argument("--original", action="store_true",
                         help="Use direct forecasts with temporal mean pooling")
     args = parser.parse_args()
-    Path("runs").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="tka-input-") as temporary:
         csv = Path(temporary) / "synthetic.csv"
         synthetic_frame().to_csv(csv, index=False)

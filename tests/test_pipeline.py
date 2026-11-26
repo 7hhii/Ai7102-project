@@ -9,6 +9,7 @@ import numpy as np
 import torch
 
 from tka.cli.demo import synthetic_frame
+from tka.cli.calibrate import run_calibration
 from tka.cli.evaluate import evaluate_checkpoint
 from tka.cli.sweep import run_sweep
 from tka.data import prepare, split_bounds, TARGET
@@ -75,6 +76,19 @@ class ScientificChecks(unittest.TestCase):
             stream.write("\n")  # Even byte-only changes should invalidate provenance.
         with self.assertRaisesRegex(ValueError, "Dataset"):
             evaluate_checkpoint(checkpoint, self.csv)
+
+    def test_calibrated_checkpoint_replays_archived_predictions(self):
+        validation, test = self.root / "val", self.root / "test"
+        run_experiment(self.csv, self.config, validation, evaluation_split="val")
+        run_experiment(self.csv, self.config, test, evaluation_split="test")
+        with self.assertRaisesRegex(ValueError, "Expected val"):
+            run_calibration(test, self.root / "bad")
+        output = self.root / "calibrated"
+        _, comparison = run_calibration(validation, output, test)
+        row = comparison.loc[("archived_test", "attention")]
+        checkpoint = output / "attention_seed7/checkpoint.pt"
+        self.assertEqual(evaluate_checkpoint(checkpoint, self.csv),
+                         {"mse": row.calibrated_mse, "mae": row.calibrated_mae})
 
     def test_validation_experiment_never_evaluates_test(self):
         self.config.update(forecast_mode="residual", zero_init_head=True,
