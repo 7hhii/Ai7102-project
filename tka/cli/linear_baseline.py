@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from tka.experiment import save_json
-from tka.linear import evaluate_linear, fit_linear
+from tka.linear import DEFAULT_ALPHAS, evaluate_linear, fit_linear
 
 
 def main():
@@ -12,9 +12,9 @@ def main():
     commands = parser.add_subparsers(dest="action", required=True)
     fit = commands.add_parser("fit", help="Train on training windows, select alpha on validation")
     fit.add_argument("--data", type=Path, default=Path("data/ETTh1.csv"))
-    fit.add_argument("--config", type=Path, default=Path("configs/main.json"))
+    fit.add_argument("--config", type=Path, default=Path("configs/forecast.json"))
     fit.add_argument("--output", type=Path, default=Path("runs/linear-baseline"))
-    fit.add_argument("--alphas", type=float, nargs="+", default=[.1, 1., 10., 100., 1000.])
+    fit.add_argument("--alphas", type=float, nargs="+", default=DEFAULT_ALPHAS)
     evaluate = commands.add_parser("evaluate", help="Evaluate saved numeric coefficients without fitting")
     evaluate.add_argument("--model", type=Path, required=True)
     evaluate.add_argument("--data", type=Path, default=Path("data/ETTh1.csv"))

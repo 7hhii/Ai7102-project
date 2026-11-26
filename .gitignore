@@ -11,3 +11,4 @@ runs/
 /data/*.download
 /artifacts/kernel-search/**/predictions.npz
 /artifacts/head-ablation/**/predictions.npz
+/artifacts/**/forecast.png

@@ -9,15 +9,25 @@ import numpy as np
 import pandas as pd
 import torch
 
-from tka.cli.demo import synthetic_frame
 from tka.cli.calibrate import run_calibration
 from tka.cli.evaluate import evaluate_checkpoint
 from tka.cli.sweep import run_sweep
-from tka.data import prepare, split_bounds, TARGET
+from tka.data import FEATURES, prepare, split_bounds, TARGET
 from tka.experiment import run_experiment
 from tka.model import ForecastModel
 from tka.linear import evaluate_linear, fit_linear
 from tka.reproducibility import seed_everything
+
+
+def synthetic_frame(n):
+    rng = np.random.default_rng(7)
+    t = np.arange(n)
+    loads = np.stack([np.sin(2 * np.pi * t / (24 + 3 * i) + i)
+                      + .2 * rng.normal(size=n) for i in range(6)], axis=1)
+    oil = 30 + 2 * np.sin(2 * np.pi * t / 24) + loads[:, 0] + .1 * rng.normal(size=n)
+    frame = pd.DataFrame(np.column_stack([loads, oil]), columns=FEATURES)
+    frame.insert(0, "date", pd.date_range("2020-01-01", periods=n, freq="h"))
+    return frame
 
 
 class ScientificChecks(unittest.TestCase):

@@ -1,4 +1,4 @@
-"""Describe split distributions and frozen prediction bias after evaluation."""
+"""Describe distributions and forecast bias in a historical Informer benchmark."""
 import argparse
 import json
 from pathlib import Path

@@ -207,12 +207,13 @@ def run_experiment(csv, config, output, device="cpu", label="ETTh1 experiment",
             print(f"{fusion:9} seed={seed}, {evaluation_split}: MSE={metrics['mse']:.6f}, "
                   f"MAE={metrics['mae']:.6f}, params={metrics['parameters']}", flush=True)
     results = pd.DataFrame(rows)
-    results.to_csv(output / "results.csv", index=False)
+    split_name = "validation" if evaluation_split == "val" else "test"
+    results.to_csv(output / f"{split_name}_results.csv", index=False)
     summary = results.groupby("fusion", sort=False).agg(
         mse_mean=("mse", "mean"), mse_std=("mse", lambda x: x.std(ddof=1) if len(x)>1 else 0.),
         mae_mean=("mae", "mean"), mae_std=("mae", lambda x: x.std(ddof=1) if len(x)>1 else 0.),
         parameters=("parameters", "first"), runs=("seed", "count"))
-    summary.to_csv(output / "summary.csv")
+    summary.to_csv(output / f"{split_name}_summary.csv")
     fig, ax = plt.subplots(figsize=(9, 4))
     hours = np.arange(1, config["horizon"] + 1)
     ax.plot(hours, truth[0], color="black", linewidth=2.5, label="Observed OT")

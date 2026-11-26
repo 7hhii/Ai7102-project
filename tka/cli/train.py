@@ -9,7 +9,7 @@ from tka.experiment import run_experiment
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=Path("data/ETTh1.csv"))
-    parser.add_argument("--config", type=Path, default=Path("configs/main.json"))
+    parser.add_argument("--config", type=Path, default=Path("configs/forecast.json"))
     parser.add_argument("--output", type=Path, default=Path("runs/main"))
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
     parser.add_argument("--label", default="ETTh1 experiment")

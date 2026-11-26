@@ -1,4 +1,4 @@
-"""Run the frozen test comparison after validation-based architecture selection."""
+"""Reproduce the historical Informer-split test benchmark."""
 import argparse
 import hashlib
 import json
@@ -42,6 +42,8 @@ def run_final(csv, config_path, validation, output, device="cpu", code_revision=
     linear_meta = read_json(model_folder / "model.json")
     if digest(csv) != linear_meta["dataset"]["sha256"]:
         raise ValueError("Dataset differs from the validation study")
+    if any(linear_meta["config"][key] != config[key] for key in ("split", "lookback", "horizon")):
+        raise ValueError("Frozen neural and Ridge windows differ")
     trials = pd.read_csv(model_folder / "alpha_search.csv")
     if float(trials.loc[trials.mse.idxmin(), "alpha"]) != linear_meta["alpha"]:
         raise ValueError("Linear alpha differs from validation selection")
@@ -66,7 +68,7 @@ def run_final(csv, config_path, validation, output, device="cpu", code_revision=
         str(path.relative_to(root)).replace("\\", "/"): digest(path) for path in sorted(sources)})
     print("Protocol saved; starting test comparison.", flush=True)
     results = run_experiment(csv, config, output / "neural", device,
-                             label="Frozen ETTh1 test comparison", evaluation_split="test")
+                             label="Historical Informer-split test comparison", evaluation_split="test")
     linear = evaluate_linear(model_folder, csv, split="test")
     save_json(output / "linear_test_metrics.json", {**linear, "alpha": linear_meta["alpha"],
               "parameters": linear_meta["parameters"], "evaluation_split": "test",
@@ -125,65 +127,10 @@ def run_final(csv, config_path, validation, output, device="cpu", code_revision=
         ax.set(ylabel=f"Test {metric.upper()} ({units})")
         ax.tick_params(axis="x", rotation=25)
         ax.grid(axis="y", alpha=.2)
-    fig.suptitle("Frozen ETTh1 test comparison: neural means and sample SD")
+    fig.suptitle("Historical Informer-split test comparison: neural means and sample SD")
     fig.tight_layout()
     fig.savefig(output / "test_comparison.png", dpi=160)
     plt.close(fig)
-    rows = []
-    for row in comparison.itertuples(index=False):
-        mse = f"{row.mse_mean:.4f}" + (f" +/- {row.mse_sd:.4f}" if pd.notna(row.mse_sd) else "")
-        mae = f"{row.mae_mean:.4f}" + (f" +/- {row.mae_sd:.4f}" if pd.notna(row.mae_sd) else "")
-        rows.append(f"| {row.method} | {mse} | {mae} | {int(row.parameters)} | "
-                    f"{row.mse_reduction_vs_persistence_percent:.2f}% |")
-    grid_note = ("Ridge's selected alpha is the grid's upper boundary."
-                 if linear_meta["alpha"] == trials.alpha.max() else
-                 "Ridge used a limited validation-selected alpha grid.")
-    report = f"""# Frozen test comparison
-
-`protocol.json` records the validation-selected architecture, budgets, seeds,
-and data/model hashes before test evaluation. Ridge alpha {linear_meta['alpha']:g}
-and coefficients were selected on validation and evaluated without refitting.
-
-## Results
-
-Errors use original units. Neural values are mean +/- sample SD over reporting
-seeds; deterministic baselines have no training-seed SD. Negative reductions
-indicate higher MSE than persistence.
-
-| Method | MSE mean +/- sample SD | MAE mean +/- sample SD | Parameters | MSE reduction vs persistence |
-| --- | ---: | ---: | ---: | ---: |
-{chr(10).join(rows)}
-
-![Test comparison](test_comparison.png)
-
-Metrics average forecast origins and leads after inverse scaling. Data and
-split boundaries are in `neural/dataset.json`. Scaling uses training rows only;
-observed history is available at each origin, with no future inputs.
-Paired MSE differences are in `paired_test_differences.csv` (negative favors
-attention); per-lead errors are in `neural_per_lead_metrics.csv`.
-
-## Limitations
-
-The study uses one dataset, one horizon, repeated validation, and limited seeds
-and search budgets. Seed SD does not establish statistical significance.
-An earlier two-epoch smoke run exposed test scores; subsequent choices used
-validation only. No further tuning used this benchmark's test results.
-{grid_note}
-
-## Reproduction
-
-Evaluate saved models from the repository root:
-
-```bash
-python -m tka.cli.evaluate --checkpoint "{output.as_posix()}/neural/{config['fusions'][0]}_seed{config['seeds'][0]}/checkpoint.pt" --data "{Path(csv).as_posix()}" --split test
-python -m tka.cli.linear_baseline evaluate --model "{model_folder.as_posix()}" --data "{Path(csv).as_posix()}" --split test
-```
-
-`verification.json` records exact checkpoint, prediction-array, and Ridge checks.
-Configurations, histories, scalers, environments, and source hashes are included.
-Run `python -m tka.cli.final_benchmark --help` for retraining options.
-"""
-    (output / "README.md").write_text(report, encoding="utf-8")
     print(comparison.to_string(index=False))
     print("Frozen test benchmark finished; all exact rechecks passed.")
     return comparison

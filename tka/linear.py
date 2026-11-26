@@ -13,6 +13,9 @@ from .experiment import original_units, save_json, score
 from .reproducibility import environment
 
 
+DEFAULT_ALPHAS = (0.1, 1., 10., 100., 1000.)
+
+
 def design_matrix(dataset):
     """Flatten only observed context, using the same time-major feature order."""
     contexts, targets = zip(*(dataset[index] for index in range(len(dataset))))
@@ -73,7 +76,8 @@ def fit_linear(csv, config, alphas, output):
     return {**best_state["metrics"], "alpha": best_state["alpha"], "parameters": parameter_count}
 
 
-def evaluate_linear(folder, csv, split="val"):
+def linear_forecasts(folder, csv, split):
+    """Return forecast origins, predictions and targets in original units."""
     if split not in {"val", "test"}:
         raise ValueError("Evaluation split must be val or test")
     folder = Path(folder)
@@ -87,4 +91,9 @@ def evaluate_linear(folder, csv, split="val"):
         with threadpool_limits(limits=1):
             predicted = original_units(linear_predictions(
                 x, last, model["coefficients"], model["intercept"]), scaling)
-    return score(predicted, original_units(y, scaling))
+    return sets[split].origins, predicted, original_units(y, scaling)
+
+
+def evaluate_linear(folder, csv, split="val"):
+    _, predicted, target = linear_forecasts(folder, csv, split)
+    return score(predicted, target)

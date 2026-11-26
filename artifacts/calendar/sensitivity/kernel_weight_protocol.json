@@ -1,0 +1,70 @@
+{
+  "source_commit": "c18433476dda2dca684b7e2dacb285dee797440c",
+  "dataset_sha256": "f18de3ad269cef59bb07b5438d79bb3042d3be49bdeecf01c1cd6d29695ee066",
+  "fit_start": "2016-07-01",
+  "inner_stop_days": 28,
+  "folds": [
+    {
+      "name": "february",
+      "start": "2017-02-01",
+      "end_exclusive": "2017-03-01"
+    },
+    {
+      "name": "june",
+      "start": "2017-06-01",
+      "end_exclusive": "2017-06-29"
+    },
+    {
+      "name": "autumn",
+      "start": "2017-09-27",
+      "end_exclusive": "2017-10-25"
+    }
+  ],
+  "confirmation": {
+    "name": "confirmation",
+    "start": "2017-10-25",
+    "end_exclusive": "2018-02-22"
+  },
+  "fold_seeds": [
+    101,
+    202,
+    303
+  ],
+  "confirmation_seeds": [
+    11,
+    22,
+    33
+  ],
+  "variants": {
+    "learned": [
+      "attention",
+      0
+    ],
+    "blend": [
+      "attention",
+      0.5
+    ],
+    "uniform": [
+      "attention",
+      1
+    ],
+    "average": [
+      "average",
+      0
+    ],
+    "gating": [
+      "gating",
+      0
+    ]
+  },
+  "primary": "blend",
+  "forecast_correction_weight": 0.5,
+  "selection": {
+    "fold_mse_reduction_pct_min": 1,
+    "fold_wins_min": 2,
+    "max_mae_increase_pct": 0.5,
+    "confirmation": "The nominated variant must improve mean MSE vs learned attention and satisfy the same MAE guard on the designated validation period. All variants and controls are reported descriptively. No calendar test scoring for an unsuccessful candidate.",
+    "ranking": "Among qualifying alternatives choose lower mean fold MSE. If neither qualifies, retain learned attention. Each fold and seed gets equal weight."
+  },
+  "scoring": "Fit the scaler on expanding training data ending before a 28-day inner stopping block. Use calibrated inner MSE including epoch zero and default patience. All targets fit entirely within one block. Score the later outer block once, using the original temperature scale. The confirmation uses September 27 through October 24 for stopping. The final calendar test period is excluded."
+}

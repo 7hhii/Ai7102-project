@@ -119,65 +119,7 @@ def run_diagnostics(csv, definition, output, device="cpu"):
     fig.savefig(output / "comparison.png", dpi=160)
     plt.close(fig)
 
-    rows = []
-    for (pooling, fusion), row in summary.iterrows():
-        rows.append(f"| {pooling} | {fusion} | {row.mse_mean:.4f} +/- {row.mse_sd:.4f} | "
-                    f"{row.mae_mean:.4f} +/- {row.mae_sd:.4f} | {int(row.parameters)} | "
-                    f"{int(row.epoch_zero_selections)}/{int(row.seeds)} |")
-    trained = int((neural.best_epoch > 0).sum())
-    better = int((neural.mse < baseline["mse"] - 1e-10).sum())
-    report = f"""# Recent-feature head and Ridge diagnostic
-
-Validation comparison: {len(neural)} new neural runs and {len(controls)} reused
-controls. Settings are in `resolved_neural_config.json`; data, scaling, and
-environment records are under `mean_last/` and `linear/`.
-
-## Results
-
-Neural values are mean +/- sample SD across the configured seeds, in original units.
-
-| Pooling | Fusion | Validation MSE | Validation MAE | Parameters | Epoch zero retained |
-| --- | --- | ---: | ---: | ---: | ---: |
-{chr(10).join(rows)}
-
-Persistence: MSE {baseline['mse']:.4f}, MAE {baseline['mae']:.4f}.
-Ridge: MSE {linear['mse']:.4f}, MAE {linear['mae']:.4f}, alpha {linear['alpha']:g},
-{linear['parameters']} coefficients/intercepts. Alpha trials: `linear/alpha_search.csv`.
-
-![Comparison](comparison.png)
-
-{trained}/{len(neural)} neural runs retained learned corrections;
-{better}/{len(neural)} beat persistence. Selected epochs are in `neural_results.csv`;
-matched-seed changes are in `paired_head_differences.csv` (negative favors the new head).
-
-## Controls and limitations
-
-Mean-plus-latest pooling adds {config['channels'] * config['horizon']} weights,
-changing information and capacity together. Mean-pooled controls come from
-`{definition['control_directory']}`, source commit `{definition['control_source_commit']}`.
-Shared settings, device, and checkpoint metrics were checked before reuse.
-Ridge fits changes from flattened historical inputs using training windows
-only and selects alpha by validation MSE; its parameter count differs.
-
-Seed SD describes training variability, not uncertainty over new datasets.
-One validation period was reused. An earlier smoke run exposed test scores;
-this diagnostic evaluates validation only. Epoch-zero residual models are persistence.
-
-## Reproduction
-
-Evaluate saved models from the repository root:
-
-```bash
-python -m tka.cli.evaluate --checkpoint "{output.as_posix()}/mean_last/{config['fusions'][0]}_seed{config['seeds'][0]}/checkpoint.pt" --data "{Path(csv).as_posix()}" --split val
-python -m tka.cli.linear_baseline evaluate --model "{output.as_posix()}/linear" --data "{Path(csv).as_posix()}" --split val
-```
-
-Run `python -m tka.cli.diagnostics --help` for retraining options.
-`verification.json` records exact checkpoint, prediction-array, and Ridge checks.
-"""
-    (output / "README.md").write_text(report, encoding="utf-8")
     print(summary.to_string())
-    print(f"Learned corrections: {trained}/{len(neural)}; better than persistence: {better}/{len(neural)}")
     print("All checkpoint and linear coefficient rechecks passed. Test set not evaluated.")
     return summary, linear
 

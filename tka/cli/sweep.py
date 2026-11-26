@@ -21,6 +21,7 @@ def summarize(results):
         validation_mae=("mae", "mean"),
         validation_mae_std=("mae", lambda x: x.std(ddof=1) if len(x) > 1 else 0.),
         parameters=("parameters", "first"),
+        epoch_zero_selections=("best_epoch", lambda epochs: int((epochs == 0).sum())),
         mean_train_seconds=("train_seconds", "mean"),
         seeds=("seed", "count"))
     return summary.reset_index()
