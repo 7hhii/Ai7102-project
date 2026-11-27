@@ -1,8 +1,0 @@
-{
-  "selected_setting": "k3-7-25",
-  "criterion": "Lowest mean validation MSE across all fusion methods and screening seeds",
-  "mean_validation_mse": 15.900767662145867,
-  "evaluation_split": "val",
-  "test_evaluated": false,
-  "status": "Preliminary screening; no test result or statistical significance claimed"
-}

@@ -1,7 +1,0 @@
-{
-  "mse": 5.501160493571138,
-  "mae": 1.703255791546496,
-  "alpha": 1000.0,
-  "parameters": 16152,
-  "evaluation_split": "val"
-}

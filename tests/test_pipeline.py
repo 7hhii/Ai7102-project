@@ -9,11 +9,9 @@ import numpy as np
 import pandas as pd
 import torch
 
-from tka.cli.calibrate import run_calibration
 from tka.cli.evaluate import evaluate_checkpoint
-from tka.cli.sweep import run_sweep
 from tka.data import FEATURES, prepare, split_bounds, TARGET
-from tka.experiment import fit_profile_weight, make_model, run_experiment
+from tka.experiment import calibrate_forecast, fit_profile_weight, make_model, run_experiment
 from tka.model import ForecastModel
 from tka.linear import evaluate_linear, fit_linear
 from tka.reproducibility import seed_everything
@@ -133,19 +131,6 @@ class ScientificChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Dataset"):
             evaluate_checkpoint(checkpoint, self.csv)
 
-    def test_calibrated_checkpoint_replays_archived_predictions(self):
-        validation, test = self.root / "val", self.root / "test"
-        run_experiment(self.csv, self.config, validation, evaluation_split="val")
-        run_experiment(self.csv, self.config, test, evaluation_split="test")
-        with self.assertRaisesRegex(ValueError, "Expected val"):
-            run_calibration(test, self.root / "bad")
-        output = self.root / "calibrated"
-        _, comparison = run_calibration(validation, output, test)
-        row = comparison.loc[("archived_test", "attention")]
-        checkpoint = output / "attention_seed7/checkpoint.pt"
-        self.assertEqual(evaluate_checkpoint(checkpoint, self.csv),
-                         {"mse": row.calibrated_mse, "mae": row.calibrated_mae})
-
     def test_validation_experiment_never_evaluates_test(self):
         self.config.update(forecast_mode="residual", zero_init_head=True,
                            select_initial_checkpoint=True, temporal_pooling="mean_last")
@@ -158,6 +143,17 @@ class ScientificChecks(unittest.TestCase):
         checkpoint = self.root / "validation/attention_seed7/checkpoint.pt"
         metrics = evaluate_checkpoint(checkpoint, self.csv)
         self.assertEqual(metrics["mse"], float(result.iloc[0].mse))
+
+    def test_forecast_correction_endpoints_and_weight(self):
+        last = np.array([[1.], [3.]])
+        predicted = np.array([[1.e-20, 10.], [-5., 4.]])
+        np.testing.assert_array_equal(calibrate_forecast(predicted, last, 0.),
+                                      np.broadcast_to(last, predicted.shape))
+        np.testing.assert_array_equal(calibrate_forecast(predicted, last, 1.), predicted)
+        np.testing.assert_allclose(calibrate_forecast(predicted, last, .5), (last + predicted) / 2)
+        for weight in [-.1, 1.1, float("nan")]:
+            with self.assertRaises(ValueError):
+                calibrate_forecast(predicted, last, weight)
 
     def test_fixed_weight_selects_and_replays_the_calibrated_epoch(self):
         # The temperature trend slows on validation, so the full correction overshoots.
@@ -180,8 +176,6 @@ class ScientificChecks(unittest.TestCase):
         self.assertEqual(saved["correction_weight"], .5)
         self.assertAlmostEqual(fixed.iloc[0].val_mse_scaled * saved["scaling"]["scale"][TARGET] ** 2,
                                fixed.iloc[0].mse)
-        with self.assertRaisesRegex(ValueError, "uncalibrated"):
-            run_calibration(folder, self.root / "double")
 
     def test_daily_profile_leads_wrap_and_zero_initialization_trains(self):
         # Hour zero in the four-day window is the clock hour of the first forecast.
@@ -262,24 +256,6 @@ class ScientificChecks(unittest.TestCase):
             torch.testing.assert_close(residual(x), x[:, -1, -1:].expand(-1, 4), rtol=0, atol=0)
             self.assertEqual(sum(p.numel() for p in direct.parameters()),
                              sum(p.numel() for p in residual.parameters()))
-
-    def test_sweep_preserves_main_budget_and_uses_validation(self):
-        search = {"screening_budget": {"epochs": 1, "patience": 1, "seeds": [101]},
-                  "candidates": [{"name": "small", "overrides": {"kernels": [3, 7]}},
-                                 {"name": "wide", "overrides": {"kernels": [3, 9]}}]}
-        prepared = prepare(self.csv, self.config)
-        prepared[0]["test"] = None
-        destination = self.root / "sweep"
-        with patch("tka.experiment.prepare", return_value=prepared):
-            summary = run_sweep(self.csv, self.config, search, destination)
-        selected = json.loads((destination / "selected_config.json").read_text())
-        selection = json.loads((destination / "selection.json").read_text())
-        self.assertEqual(len(summary), 2)
-        self.assertEqual(selected["seeds"], self.config["seeds"])
-        self.assertEqual(selected["epochs"], self.config["epochs"])
-        self.assertFalse(selection["test_evaluated"])
-        self.assertEqual(selection["selected_setting"],
-                         summary.sort_values("validation_mse").iloc[0].setting)
 
     def test_recent_pooling_preserves_information_lost_by_mean(self):
         features = torch.randn(2, 12, 4)

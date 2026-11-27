@@ -4,6 +4,17 @@ This AI7102 experiment forecasts a power transformer's hourly oil temperature on
 
 A 3-hour convolution can respond to a recent load change, while a 25-hour convolution also sees the preceding daily cycle. To test whether learning to weight these timescales helps, the experiment compares learned attention with a separately trained version of the same model that gives all three widths equal weight.
 
+## Quick demo for graders
+
+From the repository root, run the following with Python 3.12. If the project environment is already set up, only the second command is needed.
+
+```bash
+python -m pip install -r requirements.txt
+python demo.py
+```
+
+The demo runs on CPU with the [first 30 days of ETTh1](examples/ETTh1-sample.csv) bundled in the repository. It uses the first 18 days for training, the next six for validation, and the last six for testing. It fits all seven methods for the 24-hour forecast, using one seed and three training epochs for the neural models. The terminal displays sample holdout MSE and MAE. Open `runs/demo/forecast.png` for the first holdout forecast or `runs/demo/metrics.csv` for the scores. Rerunning the command refreshes both files. The published results below use the full calendar benchmark.
+
 ## Results
 
 <!-- calendar-test-table:start -->
@@ -43,7 +54,7 @@ After combining kernels, all four models use the mean feature vector across the 
 
 ## Data and evaluation
 
-Training targets span July 1, 2016 through October 24, 2017. Validation runs from October 25, 2017 through February 21, 2018. The February 22 through June 26, 2018 holdout contains 2,996 hourly observations, yielding 2,973 complete 24-hour forecasts and 2,901 complete 96-hour forecasts. For the first holdout forecast, the last input is February 21 at 23:00. The model predicts all 24 temperatures for February 22 in one pass. Once the midnight reading arrives, the history and forecast both advance by one hour. Consecutive forecasts therefore overlap, and each scored target window fits entirely within its split. This holdout is retrospective because it informed earlier experiments. [Evaluation protocol](artifacts/calendar/protocol.json)
+Training data span July 1, 2016 through October 24, 2017. The first 144 hours supply the input history for the first training target on July 7, 2016 at 00:00. Validation runs from October 25, 2017 through February 21, 2018. The February 22 through June 26, 2018 holdout contains 2,996 hourly observations, yielding 2,973 complete 24-hour forecasts and 2,901 complete 96-hour forecasts. For the first holdout forecast, the last input is February 21 at 23:00. The model predicts all 24 temperatures for February 22 in one pass. Once the midnight reading arrives, the history and forecast both advance by one hour. Consecutive forecasts therefore overlap, and each scored target window fits entirely within its split. This holdout is retrospective because it informed earlier experiments. [Evaluation protocol](artifacts/calendar/protocol.json)
 
 The scaler and model parameters are fitted on training data. Validation MSE selects the checkpoint (including epoch zero, which predicts persistence), the fixed blend weight and the Ridge penalty. Each neural method uses a learning rate of 0.001 and seeds 11, 22 and 33. The 24-hour development check uses three expanding training periods, each followed by 28 days for checkpoint selection and 28 separate days for scoring, with matched seeds 101, 202 and 303. [Validation scores](artifacts/calendar/validation_per_seed.csv)
 
@@ -65,6 +76,6 @@ python -m tka.cli.calendar_benchmark
 python -m unittest discover -s tests -v
 ```
 
-To replay one saved forecast, run `python -m tka.cli.evaluate --checkpoint runs/calendar-main/h24/uniform_attention_seed11/checkpoint.pt --split test`. [Benchmark entry point](tka/cli/calendar_benchmark.py) · [Data pipeline](tka/data.py) · [Training loop](tka/experiment.py)
+To recompute MSE and MAE over the full holdout for one saved checkpoint, run `python -m tka.cli.evaluate --checkpoint runs/calendar-main/h24/uniform_attention_seed11/checkpoint.pt --split test`. [Benchmark entry point](tka/cli/calendar_benchmark.py) · [Data pipeline](tka/data.py) · [Training loop](tka/experiment.py)
 
 The dataset comes from [ETDataset](https://github.com/zhouhaoyi/ETDataset). The gating and attention implementations draw on [Selective Kernel Networks](https://openaccess.thecvf.com/content_CVPR_2019/html/Li_Selective_Kernel_Networks_CVPR_2019_paper.html) and [Attention Is All You Need](https://arxiv.org/abs/1706.03762).

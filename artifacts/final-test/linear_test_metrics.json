@@ -1,8 +1,0 @@
-{
-  "mse": 3.416903651082634,
-  "mae": 1.401332837253397,
-  "alpha": 1000.0,
-  "parameters": 16152,
-  "evaluation_split": "test",
-  "model_reference": "artifacts/temporal-diagnostics/linear"
-}

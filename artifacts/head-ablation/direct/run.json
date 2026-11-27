@@ -1,5 +1,0 @@
-{
-  "label": "Validation direct",
-  "device": "cpu",
-  "evaluation_split": "val"
-}

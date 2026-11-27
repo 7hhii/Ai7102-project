@@ -1,5 +1,0 @@
-{
-  "label": "Validation residual",
-  "device": "cpu",
-  "evaluation_split": "val"
-}
