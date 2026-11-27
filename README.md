@@ -4,7 +4,7 @@ This AI7102 experiment forecasts a power transformer's hourly oil temperature on
 
 A 3-hour convolution can respond to a recent load change, while a 25-hour convolution also sees the preceding daily cycle. To test whether learning to weight these timescales helps, the experiment compares learned attention with a separately trained version of the same model that gives all three widths equal weight.
 
-## Quick demo for graders
+## Running the Demo
 
 From the repository root, run the following with Python 3.12. If the project environment is already set up, only the second command is needed.
 
@@ -58,6 +58,18 @@ Training data span July 1, 2016 through October 24, 2017. The first 144 hours su
 
 The scaler and model parameters are fitted on training data. Validation MSE selects the checkpoint (including epoch zero, which predicts persistence), the fixed blend weight and the Ridge penalty. Each neural method uses a learning rate of 0.001 and seeds 11, 22 and 33. The 24-hour development check uses three expanding training periods, each followed by 28 days for checkpoint selection and 28 separate days for scoring, with matched seeds 101, 202 and 303. [Validation scores](artifacts/calendar/validation_per_seed.csv)
 
+## Repository structure
+
+| Path | Purpose |
+| --- | --- |
+| [demo.py](demo.py) and [examples/](examples/) | Run the grader demo on the bundled ETTh1 sample. |
+| [configs/forecast.json](configs/forecast.json) | Defines the lookback, kernel widths, training settings, and seeds. |
+| [tka/](tka/) | Contains the data pipeline, forecasting models, and training loop. The full benchmark runs from [calendar_benchmark.py](tka/cli/calendar_benchmark.py). |
+| [artifacts/calendar/](artifacts/calendar/) | Holds the published evaluation protocol and score tables. |
+| [tests/](tests/) | Checks data splits, model behavior, and agreement between the README and published scores. |
+
+The full dataset downloads to `data/`. New runs write checkpoints, metrics, and plots under `runs/`.
+
 ## Reproduce the experiment
 
 From the repository root, set up the environment once and download the pinned ETTh1 data.
@@ -77,5 +89,7 @@ python -m unittest discover -s tests -v
 ```
 
 To recompute MSE and MAE over the full holdout for one saved checkpoint, run `python -m tka.cli.evaluate --checkpoint runs/calendar-main/h24/uniform_attention_seed11/checkpoint.pt --split test`. [Benchmark entry point](tka/cli/calendar_benchmark.py) · [Data pipeline](tka/data.py) · [Training loop](tka/experiment.py)
+
+## References
 
 The dataset comes from [ETDataset](https://github.com/zhouhaoyi/ETDataset). The gating and attention implementations draw on [Selective Kernel Networks](https://openaccess.thecvf.com/content_CVPR_2019/html/Li_Selective_Kernel_Networks_CVPR_2019_paper.html) and [Attention Is All You Need](https://arxiv.org/abs/1706.03762).
