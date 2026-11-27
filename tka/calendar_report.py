@@ -1,31 +1,27 @@
-"""Build publication figures and a Markdown table from calendar forecast scores."""
+"""Aggregate matched calendar forecasts and render the main benchmark table."""
 import argparse
 from pathlib import Path
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-from matplotlib.patches import FancyBboxPatch
 import pandas as pd
 
 
-METHODS = {"persistence": "Persistence", "ridge": "Ridge", "average": "Averaging",
-           "gating": "Gating", "attention": "Attention"}
-COLORS = {"persistence": "#525252", "ridge": "#997018", "average": "#12674d",
-          "gating": "#2861a1", "attention": "#ac3653"}
+METHODS = {"attention": "Learned attention", "uniform_attention": "Uniform attention",
+           "average": "Plain kernel averaging", "gating": "Gating", "persistence": "Persistence",
+           "fixed_blend": "Fixed daily blend", "ridge": "Ridge regression"}
 BEGIN = "<!-- calendar-test-table:start -->"
 END = "<!-- calendar-test-table:end -->"
 
 
 def markdown_table(summary):
-    rows = ["| Comparison | Method | Learning rate | Parameters | Test MSE | Test MAE |",
-            "| --- | --- | ---: | ---: | ---: | ---: |"]
-    for row in summary.itertuples(index=False):
-        lr = "—" if pd.isna(row.learning_rate) else f"{row.learning_rate:g}"
-        def metric(mean, sd):
-            return f"{mean:.4f}" if pd.isna(sd) else f"{mean:.4f} ± {sd:.4f}"
-        rows.append(f"| {row.comparison.capitalize()} | {METHODS[row.method]} | {lr} | {row.parameters:,} | "
-                    f"{metric(row.mse_mean, row.mse_sd)} | {metric(row.mae_mean, row.mae_sd)} |")
+    horizons = sorted(summary.horizon.unique())
+    scores = summary.set_index(["method", "horizon"], verify_integrity=True)
+    if set(scores.index) != {(m, h) for m in METHODS for h in horizons}:
+        raise ValueError("Incomplete calendar method/horizon comparison")
+    columns = [f"{h}h {metric}" for h in horizons for metric in ("MSE", "MAE")]
+    rows = ["| Method | " + " | ".join(columns) + " |", "| --- |" + " ---: |" * len(columns)]
+    for name, label in METHODS.items():
+        cells = [f"{scores.loc[(name, h), key]:.4f}" for h in horizons for key in ("mse_mean", "mae_mean")]
+        rows.append(f"| {label} | " + " | ".join(cells) + " |")
     return "\n".join(rows)
 
 
@@ -38,76 +34,35 @@ def refresh_readme(path, table):
     path.write_text(f"{before}{BEGIN}\n\n{table}\n\n{END}{after}", encoding="utf-8")
 
 
-def plot_leads(frame, path):
-    primary = frame[frame.comparison == "primary"].pivot(index="lead", columns="method", values="mse")
-    fig, (overall, detail) = plt.subplots(1, 2, figsize=(10, 4), layout="constrained")
-    for name, label in METHODS.items():
-        overall.plot(primary.index, primary[name], label=label, color=COLORS[name],
-                     linestyle="--" if name in ("persistence", "ridge") else "-")
-    for name in ("gating", "attention"):
-        detail.plot(primary.index, primary[name] - primary["average"], label=METHODS[name],
-                    color=COLORS[name], marker=".", markersize=4)
-    detail.axhline(0, color=COLORS["average"], linewidth=1, label="Averaging")
-    for ax in (overall, detail):
-        ax.set(xlabel="Forecast hour", xticks=[1, 6, 12, 18, 24], xlim=(1, 24))
-        ax.grid(axis="y", alpha=.2)
-        ax.spines[["top", "right"]].set_visible(False)
-        ax.legend(frameon=False, fontsize=8)
-    overall.set(title="All primary methods", ylabel="Mean squared error")
-    detail.set(title="Neural methods relative to averaging", ylabel="Difference in mean squared error")
-    fig.savefig(path, dpi=180)
-    plt.close(fig)
-
-
-def plot_architecture(config, path):
-    fig, ax = plt.subplots(figsize=(10, 5.4), layout="constrained")
-    ax.set(xlim=(0, 10), ylim=(0, 6))
-    ax.axis("off")
-
-    def box(x, y, width, label, color):
-        ax.add_patch(FancyBboxPatch((x - width / 2, y - .28), width, .56,
-                                   boxstyle="round,pad=0.05", facecolor=color, edgecolor="#596772"))
-        ax.text(x, y, label, ha="center", va="center", fontsize=10)
-
-    def arrow(start, end):
-        ax.annotate("", xy=end, xytext=start, arrowprops=dict(arrowstyle="->", color="#53616b"))
-
-    widths = ", ".join(str(k) for k in config["kernels"])
-    box(5, 5.6, 5.2, f"{config['lookback']} observed hours × 7 load and temperature features", "#e7eff4")
-    box(5, 4.56, 5.7, f"Causal convolutions   |   widths {widths}   |   {config['channels']} channels each", "#e7eff4")
-    arrow((5, 5.26), (5, 4.9))
-    for x, title in [(1.65, "Average across kernels"), (5, "Gate kernels per channel"),
-                     (8.35, "Self-attend across kernels")]:
-        box(x, 3.25, 2.9, title, "#dceee9")
-        arrow((5, 4.22), (x, 3.59))
-        arrow((x, 2.91), (5, 2.28))
-    box(5, 1.94, 6.6, "Layer normalization → temporal mean + latest feature → linear head", "#e7eff4")
-    box(5, .69, 6.6, f"{config['horizon']}-hour forecast = latest temperature + {config['correction_weight']:g} × predicted change", "#f2ead8")
-    arrow((5, 1.6), (5, 1.03))
-    fig.savefig(path, dpi=180)
-    plt.close(fig)
-
-
-def write_report(report, test, validation, leads, config, readme):
-    for frame, name in ((test, "test_per_seed.csv"), (validation, "validation_per_seed.csv")):
-        frame = frame.astype({"epoch": "Int64", "seed": "Int64"})
-        frame.to_csv(report / name, index=False)
-    by_method = ["comparison", "method", "learning_rate"]
-    summary = test.groupby(by_method, sort=False, dropna=False).agg(
-        parameters=("parameters", "first"), runs=("mse", "size"), mse_mean=("mse", "mean"),
-        mse_sd=("mse", "std"), mae_mean=("mae", "mean"), mae_sd=("mae", "std")).reset_index()
+def write_report(report, rows, leads, seeds, readme=None):
+    paired = pd.DataFrame(rows).astype({"seed": "Int64", "epoch": "Int64"})
+    for h, group in paired.groupby("horizon"):
+        for method in METHODS:
+            actual = group.loc[group.method == method, "seed"]
+            expected = seeds if method in ("attention", "uniform_attention", "average", "gating") else [pd.NA]
+            if actual.duplicated().any() or set(actual) != set(expected):
+                raise ValueError(f"Incomplete or duplicate seeds for {method}, horizon {h}")
+    ids = ["horizon", "method", "seed", "epoch", "parameters"]
+    for split in ("test", "validation"):
+        metrics = {f"{split}_{key}": key for key in ("origins", "mse", "mae")}
+        frame = paired[ids + list(metrics)].rename(columns=metrics)
+        frame.to_csv(report / f"{split}_per_seed.csv", index=False)
+    groups = ["horizon", "method"]
+    summary = paired.groupby(groups, sort=False).agg(
+        runs=("test_mse", "size"), origins=("test_origins", "first"), parameters=("parameters", "first"),
+        mse_mean=("test_mse", "mean"), mse_sd=("test_mse", "std"),
+        mae_mean=("test_mae", "mean"), mae_sd=("test_mae", "std")).reset_index()
+    table = markdown_table(summary)
     summary.to_csv(report / "test_summary.csv", index=False)
-    by_lead = leads.groupby(by_method + ["lead"], sort=False, dropna=False)[["mse", "mae"]].mean().reset_index()
-    by_lead.to_csv(report / "test_per_lead.csv", index=False)
-    plot_leads(by_lead, report / "test_mse_by_lead.png")
-    plot_architecture(config, report / "architecture.png")
+    by_lead = pd.concat(leads, ignore_index=True).groupby(groups + ["lead"], sort=False)[["mse", "mae"]].mean()
+    by_lead.to_csv(report / "test_per_lead.csv")
     if readme:
-        refresh_readme(readme, markdown_table(summary))
-    print(markdown_table(summary))
+        refresh_readme(readme, table)
+    print(table, flush=True)
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Refresh the README table from a published calendar test summary")
+    parser = argparse.ArgumentParser(description="Refresh the README table from the calendar test summary")
     parser.add_argument("--summary", type=Path, default=Path("artifacts/calendar/test_summary.csv"))
     parser.add_argument("--readme", type=Path, default=Path("README.md"))
     args = parser.parse_args()

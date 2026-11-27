@@ -13,7 +13,7 @@ from tka.cli.calibrate import run_calibration
 from tka.cli.evaluate import evaluate_checkpoint
 from tka.cli.sweep import run_sweep
 from tka.data import FEATURES, prepare, split_bounds, TARGET
-from tka.experiment import run_experiment
+from tka.experiment import fit_profile_weight, make_model, run_experiment
 from tka.model import ForecastModel
 from tka.linear import evaluate_linear, fit_linear
 from tka.reproducibility import seed_everything
@@ -103,6 +103,23 @@ class ScientificChecks(unittest.TestCase):
             torch.testing.assert_close(original[:, :5], perturbed[:, :5])
             torch.testing.assert_close(original[:, 6:], perturbed[:, 6:])
 
+    def test_uniform_attention_retains_projections_and_removes_query_key_dependence(self):
+        learned = make_model(self.config, "attention")
+        uniform = make_model(dict(self.config, attention_weights="uniform"), "attention")
+        uniform.load_state_dict(learned.state_dict())
+        z = torch.randn(3, 7, len(uniform.kernels), self.config["channels"])
+        q, k, v = uniform.qkv(z).chunk(3, dim=-1)
+        expected = z.mean(dim=2) + uniform.projection(v.mean(dim=2))
+        torch.testing.assert_close(uniform.fuse(z), expected)
+        weights = (q @ k.transpose(-2, -1) / q.size(-1) ** .5).softmax(dim=-1)
+        torch.testing.assert_close(learned.fuse(z), (z + learned.projection(weights @ v)).mean(dim=2))
+        self.assertFalse(torch.allclose(learned.fuse(z), expected))
+        uniform.fuse(z).square().mean().backward()
+        dq, dk, dv = uniform.qkv.weight.grad.chunk(3)
+        self.assertEqual(dq.count_nonzero().item() + dk.count_nonzero().item(), 0)
+        self.assertGreater(dv.abs().sum().item(), 0)
+        self.assertGreater(uniform.projection.weight.grad.abs().sum().item(), 0)
+
     def test_repeatability_checkpoint_and_hash_guard(self):
         first = run_experiment(self.csv, self.config, self.root / "first", label="test")
         second = run_experiment(self.csv, self.config, self.root / "second", label="test")
@@ -165,6 +182,69 @@ class ScientificChecks(unittest.TestCase):
                                fixed.iloc[0].mse)
         with self.assertRaisesRegex(ValueError, "uncalibrated"):
             run_calibration(folder, self.root / "double")
+
+    def test_daily_profile_leads_wrap_and_zero_initialization_trains(self):
+        # Hour zero in the four-day window is the clock hour of the first forecast.
+        x = torch.zeros(2, 96, 7)
+        x[:, :, -1] = torch.arange(96)
+        last = x[:, -1, -1:]
+        same_hour = 36 + torch.arange(72) % 24
+        for fusion in ("average", "gating", "attention"):
+            model = ForecastModel(channels=4, kernels=[3, 7], horizon=72, fusion=fusion,
+                                  forecast_mode="daily_profile", zero_init_head=True)
+            p = model(x)
+            torch.testing.assert_close(p, last.expand_as(p))
+            p.mean().backward()
+            self.assertGreater(model.head.bias.grad.abs().sum().item(), 0.)
+            with torch.no_grad():
+                model.head.bias.fill_(2.)
+                torch.testing.assert_close(model(x), same_hour.expand(2, -1).float())
+                model.head.bias.fill_(-1.)
+                torch.testing.assert_close(model(x), last.expand_as(p))
+            with self.assertRaisesRegex(ValueError, "24-hour"):
+                model(x[:, 1:])
+
+    def test_default_profile_includes_every_observed_day(self):
+        config = json.loads((Path(__file__).resolve().parents[1] / "configs/forecast.json").read_text())
+        self.assertEqual(config["lookback"], 144)
+        self.assertEqual(config["forecast_mode"], "daily_profile")
+        model = make_model(config, "attention")
+        with torch.no_grad():
+            model.head.bias.fill_(1.)
+            for days in (4, 6):
+                history = torch.zeros(1, days * 24, 7)
+                history[:, :24, -1] = 12
+                expected = torch.full((1, config["horizon"]), 12 / days)
+                torch.testing.assert_close(model(history), expected)
+
+    def test_fixed_daily_blend_matches_validation_least_squares(self):
+        last = np.zeros((2, 1))
+        typical = np.array([[1., 2.], [3., 4.]])
+        for optimum, expected in [(-1., 0.), (.3, .3), (1., .5)]:
+            self.assertAlmostEqual(fit_profile_weight(last, typical, optimum * typical, .5), expected)
+        self.assertEqual(fit_profile_weight(last, last, typical, .5), 0.)
+
+    def test_matched_lookbacks_use_the_same_targets_and_recent_profile_hours(self):
+        synthetic_frame(900).to_csv(self.csv, index=False)
+        common = dict(self.config, horizon=72, train_start_offset=144)
+        short, _, _, _ = prepare(self.csv, dict(common, lookback=96))
+        long, _, _, _ = prepare(self.csv, dict(common, lookback=144))
+        self.assertEqual(short["train"].origins[0], 144)
+        for split in short:
+            np.testing.assert_array_equal(short[split].origins, long[split].origins)
+            x, y = short[split][0]
+            xx, yy = long[split][0]
+            torch.testing.assert_close(x, xx[-96:])
+            torch.testing.assert_close(y, yy)
+        # An anomalous first two days move only the six-day reference.
+        history = torch.zeros(1, 144, 7)
+        history[:, :48, -1] = 18
+        for hours, expected in [(96, 0.), (144, 6.)]:
+            model = ForecastModel(horizon=72, forecast_mode="daily_profile",
+                                  profile_hours=hours, zero_init_head=True)
+            with torch.no_grad():
+                model.head.bias.fill_(1.)
+                torch.testing.assert_close(model(history), torch.full((1, 72), expected))
 
     def test_residual_zero_head_is_exactly_persistence(self):
         x = torch.randn(2, 12, 7)

@@ -1,5 +1,5 @@
 {
-  "lookback": 96,
+  "lookback": 144,
   "horizon": 24,
   "kernels": [3, 7, 25],
   "channels": 16,
@@ -11,7 +11,7 @@
   "split": "etth1_calendar",
   "seeds": [11, 22, 33],
   "fusions": ["average", "gating", "attention"],
-  "forecast_mode": "residual",
+  "forecast_mode": "daily_profile",
   "zero_init_head": true,
   "select_initial_checkpoint": true,
   "correction_weight": 0.5,

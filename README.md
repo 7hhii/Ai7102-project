@@ -1,84 +1,70 @@
 # Does attention across kernel widths improve oil-temperature forecasts?
 
-This AI7102 experiment uses the previous 96 hours of electrical load and oil-temperature measurements to forecast a power transformer’s oil temperature over the next 24 hours. It compares three ways of combining short- and long-range convolution features on ETTh1. All three neural models beat persistence and multivariate Ridge on the calendar test period. The choice of fusion method made a much smaller difference.
+This AI7102 experiment forecasts a power transformer's hourly oil temperature on ETTh1 using the previous 144 hours of oil temperature and six electrical load measurements. The primary task predicts each of the next 24 hours. A 96-hour forecast tests whether the result holds further ahead. A separate model is trained for each horizon, using the same three convolution widths and the same six-day daily-average forecast head.
 
-## Calendar test results
+A 3-hour convolution can respond to a recent load change, while a 25-hour convolution also sees the preceding daily cycle. To test whether learning to weight these timescales helps, the experiment compares learned attention with a separately trained version of the same model that gives all three widths equal weight.
+
+## Results
 
 <!-- calendar-test-table:start -->
 
-| Comparison | Method | Learning rate | Parameters | Test MSE | Test MAE |
-| --- | --- | ---: | ---: | ---: | ---: |
-| Primary | Persistence | — | 0 | 4.0060 | 1.4736 |
-| Primary | Ridge | — | 16,152 | 3.6142 | 1.3853 |
-| Primary | Averaging | 0.001 | 4,792 | 3.1421 ± 0.0575 | 1.2644 ± 0.0128 |
-| Primary | Gating | 0.001 | 5,880 | 3.1403 ± 0.0536 | 1.2661 ± 0.0078 |
-| Primary | Attention | 0.001 | 5,880 | 3.1593 ± 0.0848 | 1.2697 ± 0.0166 |
-| Secondary | Attention | 0.0005 | 5,880 | 3.1289 ± 0.0339 | 1.2646 ± 0.0066 |
+| Method | 24h MSE | 24h MAE | 96h MSE | 96h MAE |
+| --- | ---: | ---: | ---: | ---: |
+| Learned attention | 3.5267 | 1.3923 | 8.2274 | 2.2096 |
+| Uniform attention | 3.5370 | 1.3937 | 8.2354 | 2.2119 |
+| Plain kernel averaging | 3.5329 | 1.3935 | 8.1678 | 2.2003 |
+| Gating | 3.5196 | 1.3915 | 8.1713 | 2.2006 |
+| Persistence | 4.0060 | 1.4736 | 10.0083 | 2.4141 |
+| Fixed daily blend | 3.6740 | 1.4545 | 8.1144 | 2.2386 |
+| Ridge regression | 3.5706 | 1.3852 | 7.6861 | 2.1451 |
 
 <!-- calendar-test-table:end -->
 
-Lower is better. MSE uses squared temperature units and MAE uses temperature units. Neural results are the mean ± sample standard deviation of scores from three matched training seeds (11, 22, and 33). [Per-seed test scores](artifacts/calendar/test_per_seed.csv) · [Validation scores](artifacts/calendar/validation_per_seed.csv)
+Lower is better. MSE is the primary metric, in squared temperature units. MAE is in temperature units. Each score covers all forecast hours at all eligible origins. Neural scores are means over three matched training seeds. [Scores and seed standard deviations](artifacts/calendar/test_summary.csv) · [Per-seed scores](artifacts/calendar/test_per_seed.csv) · [Per-hour scores](artifacts/calendar/test_per_lead.csv)
 
-At the shared learning rate of 0.001, all three models reduced MSE by 21.1–21.6% relative to persistence. Gating had the lowest mean MSE, just 0.055% below averaging. Averaging had the lowest MAE and used 1,088 fewer parameters. Attention led on validation and placed third on test. Its relative performance also varied by forecast hour. It had the lowest neural MSE over hours 7–12 as a group, while gating led over hours 19–24. [Per-hour scores](artifacts/calendar/test_per_lead.csv)
+At 24 hours, learned and uniform attention reduced MSE by 11.96% and 11.71% relative to persistence. Uniform attention's holdout MSE was 0.29% higher than learned attention's. Uniform led on the February and autumn development folds and learned attention led in June. Mean MSE across folds was 6.0125 for uniform and 6.0130 for learned. The benchmark shows little consistent gain from learning the kernel weights on this transformer. [Development-fold scores](artifacts/calendar/development_per_seed.csv)
 
-![Test MSE for each forecast hour, alongside the differences from averaging](artifacts/calendar/test_mse_by_lead.png)
+Gating had the lowest 24-hour MSE, while Ridge had the lowest 24-hour MAE. At 96 hours, Ridge led on both metrics. The fixed daily blend also beat all four neural models on 96-hour MSE, showing the value of a simple daily temperature profile at that horizon. [Supplementary 48- and 72-hour scores](artifacts/calendar/sensitivity/other_horizons.csv)
+
+An earlier model using a 96-hour lookback and a residual forecast head achieved 3.1593 MSE for 24-hour attention, compared with 3.5267 here. The six-day daily profile lets this benchmark test the same attention mechanism at both horizons. [Earlier residual-head comparison](https://github.com/7hhii/Ai7102-project/blob/3a43ea8022149b7af392878693adcfd1ef94b812/artifacts/calendar/test_summary.csv)
 
 ## What the models compare
 
-Each model passes the six load measurements and oil temperature through three causal convolutions with widths of 3, 7, and 25 hours. At each historical timestep, **averaging** gives the three kernels equal weight, **gating** learns weights for each feature channel, and **attention** computes self-attention among the three kernel features at that timestep. The shared forecast head combines the temporal mean and the most recent feature vector to predict 24 temperature changes. [Model implementation](tka/model.py)
+At each of the 144 observed hours, causal convolutions of widths 3, 7 and 25 produce one 16-channel vector apiece. The four neural models combine those vectors differently. [Model implementation](tka/model.py)
 
-![The shared convolution bank, three alternative fusion modules, and forecast head](artifacts/calendar/architecture.png)
+- **Learned attention** computes a 3 × 3 matrix at each observed hour. Each kernel's query scores all three keys, and its row of weights sums to one. Those weights mix the three value vectors. The model projects each mixture, adds it to the corresponding kernel's original vector, then averages the three outputs.
+- **Uniform attention** fixes every entry of that matrix to one third. Its value and output projections still learn during training, so this comparison isolates the contribution of the learned attention weights.
+- **Plain averaging** takes the mean of the three original vectors directly.
+- **Gating** learns a separate distribution over the three kernels for each feature channel. It has the same parameter count as learned attention.
 
-**Persistence** repeats the last observed temperature at every forecast hour. **Ridge** fits a linear model to the same 96 × 7 input history and predicts 24 changes from that temperature. Validation selected its regularization strength of 1,000. [Ridge validation grid](artifacts/calendar/validation_ridge_grid.csv)
+After combining kernels, all four models use the mean feature vector across the 144 hours and the vector from the latest hour to predict one blend weight per forecast lead. For a noon forecast, the daily reference is the mean oil temperature at noon on the six observed days. The 96-hour model reuses that reference at each future noon and can choose a different weight for each day. At evaluation, the fixed 0.5 correction caps the forecast's move from the latest reading at halfway toward the reference. [Configuration](configs/forecast.json)
+
+**Persistence** repeats the latest oil temperature. The **fixed daily blend** uses the same daily reference as the neural models, with one weight shared across all origins and leads. Validation selected 0.315 for the 24-hour model and 0.500 for the 96-hour model. **Ridge regression** uses the flattened 144 × 7 observed inputs to predict a change from the latest reading at each lead. [Evaluation protocol](artifacts/calendar/protocol.json) · [Ridge validation grid](artifacts/calendar/validation_ridge_grid.csv)
 
 ## Data and evaluation
 
-| Split | Target dates, inclusive | Hourly observations | Complete 24-hour forecasts |
-| --- | --- | ---: | ---: |
-| Training | Jul 1, 2016 – Oct 24, 2017 | 11,544 | 11,425 |
-| Validation | Oct 25, 2017 – Feb 21, 2018 | 2,880 | 2,857 |
-| Test | Feb 22, 2018 – Jun 26, 2018 | 2,996 | 2,973 |
+Training targets span July 1, 2016 through October 24, 2017. Validation runs from October 25, 2017 through February 21, 2018. The February 22 through June 26, 2018 holdout contains 2,996 hourly observations, yielding 2,973 complete 24-hour forecasts and 2,901 complete 96-hour forecasts. For the first holdout forecast, the last input is February 21 at 23:00. The model predicts all 24 temperatures for February 22 in one pass. Once the midnight reading arrives, the history and forecast both advance by one hour. Consecutive forecasts therefore overlap, and each scored target window fits entirely within its split. This holdout is retrospective because it informed earlier experiments. [Evaluation protocol](artifacts/calendar/protocol.json)
 
-Scaling uses training observations only. At each forecast origin the model can use all 96 preceding observed hours, and its entire 24-hour target must fall inside the assigned split. Consecutive test forecasts therefore overlap. The test dates had been examined in earlier experiments, so the comparison is retrospective. The variation across seeds describes training variability on this one dataset and horizon. [Evaluation protocol](artifacts/calendar/protocol.json)
-
-The neural models train on the full predicted change. For checkpoint selection and inference, the forecast is the latest temperature plus **0.5 × the predicted change**. The fixed weight came from an earlier validation study. Early stopping selects the lowest validation MSE under that same rule, with epoch zero eligible as persistence. [Primary configuration](configs/forecast.json) · [Checkpoint-selection comparison](artifacts/calendar/checkpoint_selection_before_after.csv)
-
-## What the attention checks showed
-
-- **Learned kernel weights.** Replacing attention’s learned weights with uniform weights while retaining its value and output projections increased mean development-fold MSE by 0.50% and reduced confirmation MSE by 0.32%. The direction changed across periods, which limits the evidence for a consistent benefit from learning the weights. [Development scores](artifacts/calendar/sensitivity/kernel_weight_development.csv) · [Confirmation scores](artifacts/calendar/sensitivity/kernel_weight_confirmation.csv)
-- **Learning rate.** Attention at 0.0005 improved development-fold MSE by 0.33%, below the prespecified 1% adoption threshold. In the secondary test comparison it improved MSE by 0.97% against attention at 0.001. Two seeds improved and one worsened. Averaging and gating used 0.001 throughout the primary and secondary test comparisons. [Learning-rate sweep](artifacts/calendar/sensitivity/learning_rate_development.csv) · [Secondary configuration](configs/forecast-attention-lr0005.json)
+The scaler and model parameters are fitted on training data. Validation MSE selects the checkpoint (including epoch zero, which predicts persistence), the fixed blend weight and the Ridge penalty. Each neural method uses a learning rate of 0.001 and seeds 11, 22 and 33. The 24-hour development check uses three expanding training periods, each followed by 28 days for checkpoint selection and 28 separate days for scoring, with matched seeds 101, 202 and 303. [Validation scores](artifacts/calendar/validation_per_seed.csv)
 
 ## Reproduce the experiment
 
-Run from the repository root with Python 3.12. A CPU is sufficient. For a fresh Conda environment, run the commands below. If the project environment already exists, start with `conda activate ai7102-project`.
+From the repository root, set up the environment once and download the pinned ETTh1 data.
 
 ```bash
 conda create -n ai7102-project python=3.12
 conda activate ai7102-project
 python -m pip install -r requirements.txt
-```
-
-Download the data once. The downloader verifies the pinned ETTh1 file’s SHA-256 digest, schema, and hourly timestamps. Then run the benchmark in a fresh output directory.
-
-```bash
 python -m tka.cli.download_data
-python -m tka.cli.calendar_benchmark --output runs/calendar-benchmark
 ```
 
-The benchmark fits Ridge and 12 neural runs, verifies that every method uses identical test origins and targets, and writes the tables and figures to `runs/calendar-benchmark/report/`. The following commands evaluate one saved checkpoint and run the pipeline tests.
+Run the benchmark on CPU. The default command reproduces the development folds and both calendar horizons, checks that all methods forecast the same origins and targets within each horizon, and writes the tables to `runs/calendar-main/report/`. For the supplementary results, use `--horizon 48` or `--horizon 72` with a fresh `--output` directory.
 
 ```bash
-python -m tka.cli.evaluate --checkpoint runs/calendar-benchmark/primary/attention_seed11/checkpoint.pt --split test
+python -m tka.cli.calendar_benchmark
 python -m unittest discover -s tests -v
 ```
 
-## Where to find things
-
-| Location | Contents |
-| --- | --- |
-| [Model](tka/model.py), [data pipeline](tka/data.py), [training loop](tka/experiment.py) | Fusion modules, chronological windows, training and checkpoint selection |
-| [Configurations](configs/) and [calendar benchmark](tka/cli/calendar_benchmark.py) | Experiment settings and the entry point for reproduction |
-| [Calendar results](artifacts/calendar/) | Published scores, figures, validation studies, and protocol |
-| [Historical Informer-split benchmark](artifacts/final-test/protocol.json) | Earlier experiment on different dates. Persistence won the raw comparison. Applying the fixed 0.5 correction brought all three historical neural means below persistence. [Calibration scores](artifacts/forecast-calibration/comparison.csv) |
+To replay one saved forecast, run `python -m tka.cli.evaluate --checkpoint runs/calendar-main/h24/uniform_attention_seed11/checkpoint.pt --split test`. [Benchmark entry point](tka/cli/calendar_benchmark.py) · [Data pipeline](tka/data.py) · [Training loop](tka/experiment.py)
 
 The dataset comes from [ETDataset](https://github.com/zhouhaoyi/ETDataset). The gating and attention implementations draw on [Selective Kernel Networks](https://openaccess.thecvf.com/content_CVPR_2019/html/Li_Selective_Kernel_Networks_CVPR_2019_paper.html) and [Attention Is All You Need](https://arxiv.org/abs/1706.03762).

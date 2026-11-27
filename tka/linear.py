@@ -32,7 +32,8 @@ def fit_linear(csv, config, alphas, output):
     """Fit on training windows and choose alpha by validation MSE, never test."""
     if not alphas or len(set(alphas)) != len(alphas) or any(a <= 0 for a in alphas):
         raise ValueError("Provide distinct positive ridge regularization values")
-    config = {key: config[key] for key in ["lookback", "horizon", "split"]}
+    config = {key: config[key] for key in ("lookback", "horizon", "split", "train_start_offset")
+              if key in config}
     sets, scaling, metadata, _ = prepare(csv, config)
     x_train, y_train, last_train = design_matrix(sets["train"])
     x_val, y_val, last_val = design_matrix(sets["val"])

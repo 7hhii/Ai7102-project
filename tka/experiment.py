@@ -13,7 +13,7 @@ import torch
 from torch.utils.data import DataLoader
 
 from .data import prepare, TARGET
-from .model import ForecastModel
+from .model import ForecastModel, daily_profile
 from .reproducibility import seed_everything, environment
 
 
@@ -26,7 +26,9 @@ def make_model(config, fusion):
                          horizon=config["horizon"], fusion=fusion,
                          forecast_mode=config.get("forecast_mode", "direct"),
                          zero_init_head=config.get("zero_init_head", False),
-                         temporal_pooling=config.get("temporal_pooling", "mean"))
+                         temporal_pooling=config.get("temporal_pooling", "mean"),
+                         profile_hours=config.get("profile_hours"),
+                         attention_weights=config.get("attention_weights", "learned"))
 
 
 def predictions(model, dataset, batch_size, device):
@@ -43,6 +45,25 @@ def predictions(model, dataset, batch_size, device):
 
 def original_units(array, scaling):
     return array.astype(np.float64) * scaling["scale"][TARGET] + scaling["mean"][TARGET]
+
+
+def profile_inputs(dataset, scaling, profile_hours=None):
+    starts = dataset.origins[:, None]
+    oil = dataset.values[:, TARGET]
+    history = oil[starts + np.arange(-dataset.lookback, 0)]
+    profile = daily_profile(history, dataset.horizon, profile_hours).numpy()
+    target = oil[starts + np.arange(dataset.horizon)].numpy()
+    return tuple(original_units(a, scaling) for a in (history[:, -1:].numpy(), profile, target))
+
+
+def fit_profile_weight(last, typical, actual, max_weight):
+    """Choose one validation-MSE-optimal weight within the neural model's range."""
+    direction = typical - last
+    energy = np.sum(direction ** 2)
+    if energy == 0:
+        return 0.
+    weight = np.sum((actual - last) * direction) / energy
+    return float(np.clip(weight, 0., max_weight))
 
 
 def score(predicted, actual):
@@ -153,13 +174,24 @@ def validate_config(config):
             raise ValueError(f"{key} must be a positive integer")
     if config["learning_rate"] <= 0 or config["weight_decay"] < 0:
         raise ValueError("Invalid optimizer settings")
+    if config.get("head_l2", 0.) != 0.:
+        raise ValueError("Training with a separate head_l2 penalty is no longer supported")
+    if config.get("attention_weights", "learned") not in {"learned", "uniform"}:
+        raise ValueError("attention_weights must be learned or uniform")
     weight = config.get("correction_weight", 1.)
     if type(weight) not in (int, float) or not 0 <= weight <= 1:
         raise ValueError("correction_weight must be a number between zero and one")
-    if config.get("forecast_mode", "direct") not in {"direct", "residual"}:
-        raise ValueError("forecast_mode must be direct or residual")
+    if config.get("forecast_mode", "direct") not in {"direct", "residual", "daily_profile"}:
+        raise ValueError("forecast_mode must be direct, residual or daily_profile")
+    if config.get("forecast_mode") == "daily_profile" and config["lookback"] % 24:
+        raise ValueError("Daily profiles require complete 24-hour input days")
     if config.get("temporal_pooling", "mean") not in {"mean", "mean_last"}:
         raise ValueError("temporal_pooling must be mean or mean_last")
+    if "profile_hours" in config:
+        hours = config["profile_hours"]
+        if (config.get("forecast_mode") != "daily_profile" or type(hours) is not int
+                or not 24 <= hours <= config["lookback"] or hours % 24):
+            raise ValueError("profile_hours must specify complete days within a daily profile's lookback")
     for flag in ["zero_init_head", "select_initial_checkpoint"]:
         if not isinstance(config.get(flag, False), bool):
             raise ValueError(f"{flag} must be boolean")

@@ -1,78 +1,8 @@
 {
   "dataset_sha256": "f18de3ad269cef59bb07b5438d79bb3042d3be49bdeecf01c1cd6d29695ee066",
   "dataset_revision": "1d16c8f4f943005d613b5bc962e9eeb06058cf07",
-  "splits": {
-    "train": {
-      "first_hour": "2016-07-01 00:00:00",
-      "last_hour": "2017-10-24 23:00:00",
-      "row_bounds": [
-        0,
-        11544
-      ],
-      "hours": 11544,
-      "origins": 11425
-    },
-    "val": {
-      "first_hour": "2017-10-25 00:00:00",
-      "last_hour": "2018-02-21 23:00:00",
-      "row_bounds": [
-        11544,
-        14424
-      ],
-      "hours": 2880,
-      "origins": 2857
-    },
-    "test": {
-      "first_hour": "2018-02-22 00:00:00",
-      "last_hour": "2018-06-26 19:00:00",
-      "row_bounds": [
-        14424,
-        17420
-      ],
-      "hours": 2996,
-      "origins": 2973
-    }
-  },
-  "target": "OT",
-  "features": [
-    "HUFL",
-    "HULL",
-    "MUFL",
-    "MULL",
-    "LUFL",
-    "LULL",
-    "OT"
-  ],
-  "device": "cpu",
-  "environment": {
-    "python": "3.12.16 | packaged by Anaconda, Inc. | (main, Oct 26 2026, 20:15:26) [Clang 20.1.8 ]",
-    "platform": "macOS-26.6.2-arm64-arm-64bit",
-    "packages": {
-      "torch": "2.5.1",
-      "numpy": "2.1.3",
-      "pandas": "2.2.3",
-      "scikit-learn": "1.5.2",
-      "matplotlib": "3.9.2"
-    }
-  },
-  "config_sha256": {
-    "configs/forecast.json": "1dcfad79ef373d2d343b9e7e1741564fc88753c96d43b8181561b2d63020a554",
-    "configs/forecast-attention-lr0005.json": "5b728a6122ee50be96274e70854d3acbaac2daf6c9919c0c0b31f444facff7cc"
-  },
-  "source_sha256": {
-    "tka/model.py": "64a1c054e9080dd53b8828b2525e54ea7487c1f7f94bdf65be85dd7bff6ce7b1",
-    "tka/data.py": "d1d7a74d2f2aa2c89bf78309aa2cc9913f67f94f4b7bbce87406ef654e4afdf0",
-    "tka/experiment.py": "1cbda5f7d21dfa32b8a648b63d8dcf8e6ca6f482040b8f67aefe81eb268d03f6",
-    "tka/linear.py": "0fe3acc9ee3f5e7563acf35a63da8854a7cd9e321cdb880a6f7382737de398f9",
-    "tka/reproducibility.py": "184c442e1ca9e9be33b6c6278f5aebbd4d0eea91003075fc834f617e22aad335",
-    "tka/calendar_report.py": "88331f51f8d9b8a94babcb636d93e58e9ea6f04a431d5b0ace57449921739a17",
-    "tka/cli/calendar_benchmark.py": "4afff85c87dcce6987844cc8697082d4b12ca5e7eec54bf8fa5b97c018d34b90",
-    "tka/cli/evaluate.py": "ed66818ff994dda295ba13af4fc051279ee613dfc0fb46f51e2d03bd19d8bc46",
-    "tka/cli/download_data.py": "14b296123892bfd604364611782461b73e55c13b3746d7cc3d4558592f1c94c8",
-    "requirements.txt": "70924a1bd6034a4f9d579ff6cbf04a0c8cd283138321d3c0e3613fdf00f2c5a3"
-  },
   "primary_config": {
-    "lookback": 96,
+    "lookback": 144,
     "horizon": 24,
     "kernels": [
       3,
@@ -96,40 +26,93 @@
       "gating",
       "attention"
     ],
-    "forecast_mode": "residual",
+    "forecast_mode": "daily_profile",
     "zero_init_head": true,
     "select_initial_checkpoint": true,
     "correction_weight": 0.5,
     "temporal_pooling": "mean_last"
   },
-  "secondary_config": {
-    "lookback": 96,
+  "primary_horizon": 24,
+  "horizons": [
+    24,
+    96
+  ],
+  "by_horizon": {
+    "24": {
+      "origins": {
+        "train": 11377,
+        "val": 2857,
+        "test": 2973
+      },
+      "fixed_profile_weight": 0.3154076333921698,
+      "ridge_alpha": 1000.0
+    },
+    "96": {
+      "origins": {
+        "train": 11305,
+        "val": 2785,
+        "test": 2901
+      },
+      "fixed_profile_weight": 0.5,
+      "ridge_alpha": 1000.0
+    }
+  },
+  "device": "cpu",
+  "development": {
+    "fit_start": "2016-07-01",
+    "inner_stop_days": 28,
+    "fold_seeds": [
+      101,
+      202,
+      303
+    ],
+    "folds": [
+      {
+        "name": "february",
+        "start": "2017-02-01",
+        "end_exclusive": "2017-03-01"
+      },
+      {
+        "name": "june",
+        "start": "2017-06-01",
+        "end_exclusive": "2017-06-29"
+      },
+      {
+        "name": "autumn",
+        "start": "2017-09-27",
+        "end_exclusive": "2017-10-25"
+      }
+    ],
+    "dataset_sha256": "f18de3ad269cef59bb07b5438d79bb3042d3be49bdeecf01c1cd6d29695ee066",
     "horizon": 24,
-    "kernels": [
-      3,
-      7,
-      25
-    ],
-    "channels": 16,
-    "batch_size": 64,
-    "epochs": 30,
-    "patience": 5,
-    "learning_rate": 0.0005,
-    "weight_decay": 0.0001,
-    "split": "etth1_calendar",
-    "seeds": [
-      11,
-      22,
-      33
-    ],
-    "fusions": [
-      "attention"
-    ],
-    "forecast_mode": "residual",
-    "zero_init_head": true,
-    "select_initial_checkpoint": true,
-    "correction_weight": 0.5,
-    "temporal_pooling": "mean_last"
+    "device": "cpu"
+  },
+  "environment": {
+    "python": "3.12.16 | packaged by Anaconda, Inc. | (main, Oct 26 2026, 20:15:26) [Clang 20.1.8 ]",
+    "platform": "macOS-26.6.2-arm64-arm-64bit",
+    "git_commit": "3a43ea8022149b7af392878693adcfd1ef94b812",
+    "packages": {
+      "torch": "2.5.1",
+      "numpy": "2.1.3",
+      "pandas": "2.2.3",
+      "scikit-learn": "1.5.2",
+      "matplotlib": "3.9.2"
+    },
+    "cuda": null,
+    "device": "cpu"
+  },
+  "config_sha256": {
+    "configs/forecast.json": "f8ce88e89540c9717d7b87383db75bf0e0da4cb8f0255bcefeaf399d8ef39a60"
+  },
+  "source_sha256": {
+    "tka/model.py": "29165697a558c3071d6cc2c4f3e934b918fdf2fbaf9dc9766f7cf22ea9560ef7",
+    "tka/data.py": "50c2d6a46e5fc84eb01b05faeb99e3f89c5f199947869cfb3703cfcbf9f101d5",
+    "tka/experiment.py": "1434bcc65cbf5974d87fa11fbd4ecdd099b0c828543dfeb88c9dcf7088410ff9",
+    "tka/linear.py": "73bc80c58fe007f3326b7378c6df7aa131cb34ca92d722a529124305de3c0151",
+    "tka/reproducibility.py": "184c442e1ca9e9be33b6c6278f5aebbd4d0eea91003075fc834f617e22aad335",
+    "tka/calendar_report.py": "7d1a6dba94042174647c92817113a6896efc7d2bbeef88a10a615e6367a7793d",
+    "tka/cli/calendar_benchmark.py": "d61fbc3eaf9d884c70f2fa7070c5138c1ec2c955a27e24d28d8314e2e50149d4",
+    "tka/cli/download_data.py": "14b296123892bfd604364611782461b73e55c13b3746d7cc3d4558592f1c94c8"
   },
   "ridge_validation_grid": [
     0.1,
@@ -138,7 +121,41 @@
     100.0,
     1000.0
   ],
-  "selection": "Neural checkpoints minimize fixed-weight validation MSE, including epoch zero. Ridge minimizes validation MSE.",
-  "aggregation": "MSE and MAE over all rolling origins and leads in original units, then equal mean of seed scores. Sample SD across seeds.",
-  "test_exposure": "Retrospective. These test dates had been scored before. The secondary rate followed a sweep that missed its adoption threshold."
+  "metrics": [
+    "mse",
+    "mae"
+  ],
+  "comparison": "Learned versus separately trained uniform attention. All value and output projections, residual connections, inputs, seeds and optimizer settings are matched.",
+  "selection": "Fit on training only; choose neural epochs (including zero), the fixed daily blend weight, and Ridge alpha by validation MSE. Development folds use a separate 28-day stopping block.",
+  "aggregation": "Average over all eligible origins and leads in original units, then equally over seeds. SD measures variation across training seeds.",
+  "test_exposure": "Retrospective calendar holdout; these dates were used in earlier experiments.",
+  "splits": {
+    "train": {
+      "first_hour": "2016-07-01 00:00:00",
+      "last_hour": "2017-10-24 23:00:00",
+      "hours": 11544,
+      "row_bounds": [
+        0,
+        11544
+      ]
+    },
+    "val": {
+      "first_hour": "2017-10-25 00:00:00",
+      "last_hour": "2018-02-21 23:00:00",
+      "hours": 2880,
+      "row_bounds": [
+        11544,
+        14424
+      ]
+    },
+    "test": {
+      "first_hour": "2018-02-22 00:00:00",
+      "last_hour": "2018-06-26 19:00:00",
+      "hours": 2996,
+      "row_bounds": [
+        14424,
+        17420
+      ]
+    }
+  }
 }

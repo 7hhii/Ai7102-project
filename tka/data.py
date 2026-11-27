@@ -91,6 +91,29 @@ def prepare(path, config, scaling=None):
     normalized = ((values - mean) / scale).astype(np.float32)
     sets = {name: Windows(normalized, *pair, config["lookback"], config["horizon"])
             for name, pair in bounds.items()}
+    if "train_start_offset" in config:
+        offset = config["train_start_offset"]
+        if type(offset) is not int or offset < config["lookback"]:
+            raise ValueError("train_start_offset must provide enough training history for the lookback")
+        start, end = bounds["train"]
+        sets["train"] = Windows(normalized, start + offset, end, config["lookback"], config["horizon"])
     metadata = {"sha256": file_hash(path), "rows": len(values), "bounds": bounds,
                 "features": FEATURES, "target": "OT"}
     return sets, scaling, metadata, frame
+
+
+def development_fold(path, config, period, plan):
+    """Fit the scaler before the stopping block and keep scored targets inside the outer fold."""
+    frame, values = read_frame(path)
+    index = pd.DatetimeIndex(frame.date)
+    score_start = pd.Timestamp(period["start"])
+    cuts = [pd.Timestamp(plan["fit_start"]), score_start - pd.Timedelta(days=plan["inner_stop_days"]),
+            score_start, pd.Timestamp(period["end_exclusive"])]
+    a, b, c, d = [index.get_loc(cut) for cut in cuts]
+    bounds = {"train": (a, b), "val": (b, c), "score": (c, d)}
+    scaler = StandardScaler().fit(values[a:b])
+    scaled = ((values[:d] - scaler.mean_) / scaler.scale_).astype(np.float32)
+    sets = {name: Windows(scaled, *pair, config["lookback"], config["horizon"])
+            for name, pair in bounds.items()}
+    metadata = dict(bounds=bounds, features=FEATURES, target="OT", sha256=plan["dataset_sha256"])
+    return sets, {"mean": scaler.mean_.tolist(), "scale": scaler.scale_.tolist()}, metadata
