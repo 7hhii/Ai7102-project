@@ -93,3 +93,5 @@ To recompute MSE and MAE over the full holdout for one saved checkpoint, run `py
 ## References
 
 The dataset comes from [ETDataset](https://github.com/zhouhaoyi/ETDataset). The gating and attention implementations draw on [Selective Kernel Networks](https://openaccess.thecvf.com/content_CVPR_2019/html/Li_Selective_Kernel_Networks_CVPR_2019_paper.html) and [Attention Is All You Need](https://arxiv.org/abs/1706.03762).
+
+**Use of Language Models.** OpenAI’s ChatGPT models assisted with debugging, tracing tensor shapes, finding PyTorch documentation, suggesting edge cases and tests, and generating plotting, logging and setup code.
